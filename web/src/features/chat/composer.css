@@ -1,0 +1,56 @@
+.composer {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding: 8px calc(var(--safe-r) + 12px) calc(var(--safe-b) + 10px) calc(var(--safe-l) + 12px);
+  background: var(--c-bg);
+}
+.composer__ctx { display: flex; align-items: center; gap: 10px; margin: 0 4px 8px; animation: up var(--dur-2) var(--ease); }
+.composer__bar { align-self: stretch; width: 3px; border-radius: 2px; background: var(--accent); }
+.composer__ctx > div { flex: 1; min-width: 0; }
+.composer__ctx b { display: block; font-size: 13px; }
+.composer__ctx span:not(.composer__bar) {
+  display: block;
+  font-size: 13px;
+  color: var(--c-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer__ctx button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--c-dim); }
+
+.composer__row { display: flex; align-items: flex-end; }
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  max-height: 132px;
+  padding: 13px 18px;
+  border: 0;
+  border-radius: 24px;
+  outline: none;
+  resize: none;
+  background: var(--c-surface-2);
+  color: var(--c-text);
+  font-size: 16px; /* меньше 16px: iPhone приближает страницу при вводе */
+  line-height: 1.3;
+}
+.composer textarea::placeholder { color: var(--c-dim); }
+
+.composer__send {
+  flex: none;
+  width: 0;
+  height: 48px;
+  margin-left: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  opacity: 0;
+  transform: scale(0.5);
+  transition: width var(--dur-2) var(--ease), margin var(--dur-2) var(--ease), opacity var(--dur-2), transform var(--dur-2) var(--ease);
+}
+.composer__send.in { width: 48px; margin-left: 8px; opacity: 1; transform: none; }
+.composer__send.in:active { transform: scale(0.92); }

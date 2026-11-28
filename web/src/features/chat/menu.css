@@ -1,0 +1,46 @@
+.menu {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  background: var(--c-overlay);
+  animation: fade var(--dur-2);
+}
+.menu__sheet {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px 14px calc(var(--safe-b) + 12px);
+  border-radius: 28px 28px 0 0;
+  background: var(--c-bg);
+  animation: up var(--dur-3) var(--ease);
+}
+.menu__emojis { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 12px; }
+.menu__emojis button {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--c-surface-2);
+  font-size: 25px;
+  transition: transform var(--dur-1) var(--ease);
+}
+.menu__emojis button:active { transform: scale(1.15); }
+.menu__emojis button.on { box-shadow: inset 0 0 0 2.5px var(--accent); }
+.menu__list { border-radius: var(--r-lg); background: var(--c-surface); overflow: hidden; }
+.menu__list button {
+  width: 100%;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 18px;
+  font-weight: 600;
+  text-align: left;
+}
+.menu__list button + button { border-top: 1px solid var(--c-line); }
+.menu__list button:active { background: var(--c-surface-2); }
+.menu__list .danger { color: var(--c-danger); }
+.menu__cancel { width: 100%; height: 52px; margin-top: 8px; color: var(--c-dim); font-weight: 700; }

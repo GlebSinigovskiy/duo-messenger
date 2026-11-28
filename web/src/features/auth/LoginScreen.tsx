@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useOnline } from '../../lib/useOnline';
+import './login.css';
 
 function explain(message: string): string {
   const m = message.toLowerCase();
@@ -30,12 +31,8 @@ export default function LoginScreen() {
     setBusy(true);
     setError('');
     try {
-      const { error: authError } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password
-      });
+      const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (authError) setError(explain(authError.message));
-      // при успехе App сам покажет следующий экран
     } catch (err) {
       setError(explain(err instanceof Error ? err.message : String(err)));
     } finally {
@@ -44,20 +41,22 @@ export default function LoginScreen() {
   }
 
   return (
-    <main className="screen">
-      <div className="topbar">
-        <span>Duo / Private</span>
-        <span><i className={online ? 'dot' : 'dot off'} />{online ? 'Online' : 'Offline'}</span>
+    <main className="login">
+      <svg className="login__deco" viewBox="0 0 400 420" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+        <path className="l-ink" d="M400 120c-64-6-110 40-100 100s56 92 100 84z" />
+        <path className="l-line" d="M40 80c70-50 170-30 190 40" />
+        <circle className="l-dot" cx="330" cy="60" r="9" />
+      </svg>
+
+      <div className="login__head">
+        <h1>Duo<i>.</i></h1>
+        <p>Только для двоих</p>
       </div>
 
-      <h1 className="logo">DUO<i>.</i></h1>
-      <p className="lead">Закрытый мессенджер для двоих. Вход только для своих.</p>
-
       <form onSubmit={onSubmit} noValidate>
-        <div className="field">
-          <label htmlFor="email">Почта</label>
+        <label className="field">
+          <span>Почта</span>
           <input
-            id="email"
             type="email"
             inputMode="email"
             autoComplete="email"
@@ -67,25 +66,16 @@ export default function LoginScreen() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
-        </div>
-        <div className="field">
-          <label htmlFor="password">Пароль</label>
-          <input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
-        <p className="error" role="alert">{error}</p>
+        </label>
+        <label className="field">
+          <span>Пароль</span>
+          <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        <p className="login__error" role="alert">{error || (!online ? 'Нет интернета' : '')}</p>
         <button className="btn" type="submit" disabled={busy || !online}>
-          {busy ? 'Вход...' : 'Войти'}
+          {busy ? 'Входим…' : 'Войти'}
         </button>
       </form>
-
-      <div className="spacer" />
-      <div className="caption">v0.1 / этап 3</div>
     </main>
   );
 }

@@ -1,0 +1,120 @@
+/* Сообщения. Форма пузыря зависит от места в серии (single/first/middle/last). */
+.msg {
+  display: flex;
+  flex-direction: column;
+  margin-top: 2px;
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.msg--single, .msg--first { margin-top: 10px; }
+.msg--me { align-items: flex-end; }
+.msg--them { align-items: flex-start; }
+.list__inner > .msg:last-child { animation: pop var(--dur-2) var(--ease); }
+@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
+
+.bub { max-width: 80%; }
+.bub__text {
+  padding: 9px 14px 8px;
+  font-size: var(--t-md);
+  line-height: 1.38;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bub__text::after { content: ""; display: block; clear: both; }
+
+.msg--me .bub { background: var(--bubble-me); color: var(--on-bubble-me); }
+.msg--them .bub { background: var(--bubble-them); color: var(--on-bubble-them); }
+
+/* формы: порядок углов TL TR BR BL */
+.msg--me.msg--single .bub { border-radius: var(--rb) var(--rb) var(--rt) var(--rb); }
+.msg--me.msg--first .bub { border-radius: var(--rb) var(--rb) var(--rs) var(--rb); }
+.msg--me.msg--middle .bub { border-radius: var(--rb) var(--rs) var(--rs) var(--rb); }
+.msg--me.msg--last .bub { border-radius: var(--rb) var(--rs) var(--rt) var(--rb); }
+.msg--them.msg--single .bub { border-radius: var(--rb) var(--rb) var(--rb) var(--rt); }
+.msg--them.msg--first .bub { border-radius: var(--rb) var(--rb) var(--rb) var(--rs); }
+.msg--them.msg--middle .bub { border-radius: var(--rs) var(--rb) var(--rb) var(--rs); }
+.msg--them.msg--last .bub { border-radius: var(--rs) var(--rb) var(--rb) var(--rt); }
+
+.bub__meta {
+  float: right;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 7px 0 -3px 12px;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0.72;
+}
+.bub__meta em { font-style: normal; }
+.bub__state { display: inline-flex; opacity: 0.8; }
+.bub__state.read { opacity: 1; }
+.bub__state.failed {
+  width: 15px;
+  height: 15px;
+  justify-content: center;
+  align-items: center;
+  border-radius: 50%;
+  background: var(--c-danger);
+  color: #fff;
+  font-weight: 800;
+  opacity: 1;
+}
+
+.bub__quote {
+  display: block;
+  width: calc(100% - 16px);
+  margin: 7px 8px 0;
+  padding: 4px 10px;
+  border-left: 3px solid currentColor;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  text-align: left;
+}
+.bub__quote b { display: block; font-size: 12px; opacity: 0.9; }
+.bub__quote span {
+  display: block;
+  font-size: 13px;
+  opacity: 0.8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* реакции «свисают» с нижнего края пузыря */
+.msg--reacted { margin-bottom: 12px; }
+.bub__reacts { display: flex; gap: 4px; margin-top: -9px; padding: 0 10px; position: relative; z-index: 1; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: var(--c-surface);
+  box-shadow: 0 0 0 1.5px var(--c-bg);
+  font-size: 13px;
+  line-height: 1;
+}
+.chip i { font-style: normal; font-size: 11px; font-weight: 800; color: var(--c-dim); }
+.chip.on { background: var(--accent); color: var(--on-accent); }
+.chip.on i { color: inherit; }
+
+/* одно-три эмодзи: крупно и без пузыря */
+.msg--big .bub { background: none; color: var(--c-text); }
+.msg--big .bub__text { padding: 0; font-size: 54px; line-height: 1.1; }
+.msg--big .bub__meta { float: none; display: flex; justify-content: flex-end; margin: 2px 4px 0; color: var(--c-dim); opacity: 1; }
+
+.msg--deleted .bub { background: transparent !important; color: var(--c-dim) !important; box-shadow: inset 0 0 0 1px var(--c-line); }
+.msg--deleted .bub__text { font-style: italic; }
+
+.bub__failed { display: flex; gap: 10px; align-items: center; margin-top: 4px; font-size: 12px; color: var(--c-danger); }
+.bub__failed button { font-weight: 800; text-decoration: underline; }
+
+.msg.flash .bub { animation: flash 1.2s var(--ease); }
+@keyframes flash {
+  0% { box-shadow: 0 0 0 0 var(--accent); }
+  30% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 40%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 
-// Следит за состоянием интернета, чтобы показывать понятный индикатор подключения.
 export function useOnline(): boolean {
   const [online, setOnline] = useState<boolean>(navigator.onLine);
   useEffect(() => {

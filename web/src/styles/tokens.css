@@ -1,31 +1,81 @@
-/* Дизайн-токены: все цвета, отступы и шрифты приложения лежат здесь.
-   Чтобы изменить стиль, правьте значения тут, а не в компонентах. */
+/* =====================================================================
+   Дизайн-токены. ВСЕ цвета, отступы, скругления, шрифты и скорости анимаций
+   лежат здесь. Чтобы поменять оформление, правьте значения в этом файле.
+   Цвета акцента и пузырей (--accent, --bubble-me и т.п.) выставляются
+   из настроек приложения (src/lib/prefs.ts).
+   ===================================================================== */
 :root {
-  --c-bg: #000000;
-  --c-surface: #0b0b0b;
-  --c-line: #242424;
-  --c-line-strong: #4a4a4a;
-  --c-fg: #f2f2f2;
-  --c-dim: #8a8a8a;
-  --c-red: #ff2a1f;
+  /* шрифты */
+  --f-ui: "Manrope Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-display: "Unbounded Variable", "Manrope Variable", system-ui, sans-serif;
 
-  --s-1: 4px;
-  --s-2: 8px;
-  --s-3: 12px;
-  --s-4: 16px;
-  --s-5: 24px;
-  --s-6: 32px;
-  --s-7: 48px;
-
-  --f-mono: "Space Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace;
-  --f-dot: "Doto", "Space Mono", ui-monospace, Menlo, Consolas, monospace;
-
+  /* размеры текста */
   --t-xs: 11px;
   --t-sm: 13px;
-  --t-md: 15px;
+  --t-md: 15.5px;
+  --t-lg: 18px;
+  --t-xl: 26px;
 
+  /* скругления */
+  --r-sm: 12px;
+  --r-md: 18px;
+  --r-lg: 24px;
+  --r-xl: 32px;
+  --r-full: 999px;
+
+  /* форма пузырей сообщений */
+  --rb: 22px;  /* большое скругление */
+  --rs: 8px;   /* между сообщениями одной серии */
+  --rt: 5px;   /* «хвостик» последнего сообщения */
+
+  /* движение */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-1: 150ms;
+  --dur-2: 260ms;
+  --dur-3: 420ms;
+
+  /* служебные цвета */
+  --c-online: #2bd16b;
+  --c-danger: #e5322d;
+
+  /* безопасные зоны экрана (вырезы, Dynamic Island, жест «домой») */
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
+
+  /* значения по умолчанию, пока не загрузились настройки */
+  --accent: #ff2998;
+  --on-accent: #ffffff;
+  --bubble-me: #ff2998;
+  --on-bubble-me: #ffffff;
+  --bubble-them: var(--c-incoming);
+  --on-bubble-them: var(--c-text);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --c-bg: #f5efeb;
+  --c-surface: #fbf8f5;
+  --c-surface-2: #ebe4de;
+  --c-incoming: #e8e1db;
+  --c-text: #171717;
+  --c-dim: #7b736d;
+  --c-line: rgba(23, 23, 23, 0.1);
+  --c-overlay: rgba(23, 23, 23, 0.42);
+  --c-deco: #171717;
+}
+
+/* Тёмная тема: отдельные поверхности, а не инверсия светлой */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --c-bg: #0f0f10;
+  --c-surface: #1a1a1c;
+  --c-surface-2: #252529;
+  --c-incoming: #2a2a2f;
+  --c-text: #f5efeb;
+  --c-dim: #9a948f;
+  --c-line: rgba(255, 255, 255, 0.1);
+  --c-overlay: rgba(0, 0, 0, 0.62);
+  --c-deco: #2a2a2f;
 }
