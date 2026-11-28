@@ -1,0 +1,8 @@
+{
+  "name": "duo-tools",
+  "private": true,
+  "description": "Служебные скрипты: создание VAPID-ключей и тестовая отправка push",
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
+}

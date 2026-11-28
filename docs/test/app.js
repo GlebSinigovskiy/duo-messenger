@@ -360,12 +360,38 @@
       await swReg.showNotification('Duo Test', {
         body: 'Тестовое уведомление сработало',
         icon: './icon-192.png',
+        tag: 'duo-test',
         data: { url: './' }
       });
       log('Тестовое уведомление отправлено');
     } catch (e) {
       log('Уведомление: ' + e.name + ': ' + e.message, true);
     }
+  });
+
+  let delayTimer = null;
+  $('pushDelay').addEventListener('click', () => {
+    if (!('Notification' in window) || Notification.permission !== 'granted') {
+      log('Сначала нажмите «Разрешить» и подтвердите', true);
+      return;
+    }
+    if (!swReg) { log('Service worker ещё не готов, подождите секунду', true); return; }
+    if (delayTimer) clearTimeout(delayTimer);
+    log('Уведомление придёт через 30 секунд. Сверните браузер (кнопкой «Домой»), не закрывайте его смахиванием');
+    delayTimer = setTimeout(async () => {
+      delayTimer = null;
+      try {
+        await swReg.showNotification('Duo Test', {
+          body: 'Уведомление с задержкой 30 секунд',
+          icon: './icon-192.png',
+          tag: 'duo-test-delay',
+          data: { url: './' }
+        });
+        log('Отложенное уведомление отправлено');
+      } catch (e) {
+        log('Отложенное уведомление: ' + e.name + ': ' + e.message, true);
+      }
+    }, 30000);
   });
 
   $('pushSub').addEventListener('click', async () => {
