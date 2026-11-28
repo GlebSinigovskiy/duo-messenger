@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Duo Test">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>DUO / TEST</title>
+<style>
+  :root {
+    --bg: #000;
+    --fg: #f2f2f2;
+    --dim: #8a8a8a;
+    --line: #2a2a2a;
+    --red: #ff2a1f;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--mono);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    padding:
+      calc(env(safe-area-inset-top, 0px) + 20px)
+      calc(env(safe-area-inset-right, 0px) + 16px)
+      calc(env(safe-area-inset-bottom, 0px) + 40px)
+      calc(env(safe-area-inset-left, 0px) + 16px);
+    overflow-x: hidden;
+  }
+  main { max-width: 520px; margin: 0 auto; }
+  h1 {
+    margin: 0 0 4px;
+    font-size: 22px;
+    font-weight: 400;
+    letter-spacing: 0.18em;
+  }
+  h1 span { color: var(--red); }
+  .sub { color: var(--dim); margin: 0 0 24px; }
+  section { border-top: 1px solid var(--line); padding: 16px 0 24px; }
+  .tag {
+    color: var(--dim);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    margin-bottom: 8px;
+  }
+  .tag b { color: var(--red); font-weight: 400; }
+  p { margin: 0 0 12px; }
+  .note { color: var(--dim); font-size: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  button, select {
+    font: inherit;
+    color: var(--fg);
+    background: var(--bg);
+    border: 1px solid var(--fg);
+    border-radius: 0;
+    min-height: 48px;
+    padding: 0 14px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  button:active:not(:disabled) { background: var(--fg); color: var(--bg); }
+  button:disabled { border-color: var(--line); color: #555; }
+  button.accent { border-color: var(--red); color: var(--red); }
+  button.accent:active:not(:disabled) { background: var(--red); color: var(--bg); }
+  select { text-transform: none; padding-right: 14px; }
+  .timer { color: var(--dim); min-height: 21px; }
+  .timer.on { color: var(--red); }
+  .info { color: var(--dim); font-size: 12px; word-break: break-word; min-height: 18px; }
+  audio { width: 100%; margin-top: 8px; }
+  audio[hidden] { display: none; }
+  .circle {
+    width: min(70vw, 260px);
+    aspect-ratio: 1 / 1;
+    border-radius: 50%;
+    overflow: hidden;
+    background: #0d0d0d;
+    border: 1px solid var(--fg);
+    margin: 16px 0 8px;
+  }
+  .circle video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .circle video.mirror { transform: scaleX(-1); }
+  a { color: var(--fg); }
+  pre, textarea {
+    width: 100%;
+    margin: 0;
+    background: #0a0a0a;
+    color: var(--fg);
+    border: 1px solid var(--line);
+    border-radius: 0;
+    padding: 10px;
+    font: 12px/1.5 var(--mono);
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-x: hidden;
+  }
+  #log { max-height: 240px; overflow-y: auto; }
+  textarea { height: 120px; resize: vertical; }
+</style>
+</head>
+<body>
+<main>
+  <h1>DUO<span>.</span>TEST</h1>
+  <p class="sub">Этап 2: проверка камеры, микрофона и push</p>
+
+  <section>
+    <div class="tag"><b>00</b> / УСТРОЙСТВО</div>
+    <pre id="env">...</pre>
+    <div class="row">
+      <button id="reportCopy" class="accent">Скопировать отчёт</button>
+    </div>
+    <textarea id="reportBox" readonly hidden></textarea>
+    <p class="note">Отчёт содержит данные о браузере и журнал событий. Вставьте его мне в чат.</p>
+  </section>
+
+  <section>
+    <div class="tag"><b>01</b> / ГОЛОСОВОЕ</div>
+    <div class="row">
+      <button id="voiceStart" class="accent">Запись</button>
+      <button id="voiceStop">Стоп</button>
+      <button id="voiceCancel">Отмена</button>
+    </div>
+    <div class="timer" id="voiceTimer"></div>
+    <audio id="voicePlayer" controls playsinline hidden></audio>
+    <div class="info" id="voiceInfo"></div>
+    <div class="info"><a id="voiceDl" hidden>Сохранить файл</a></div>
+  </section>
+
+  <section>
+    <div class="tag"><b>02</b> / ВИДЕОКРУЖОК</div>
+    <div class="row">
+      <select id="circleFacing" aria-label="Камера">
+        <option value="user">Фронтальная</option>
+        <option value="environment">Основная</option>
+      </select>
+    </div>
+    <div class="circle"><video id="circleVideo" playsinline webkit-playsinline muted></video></div>
+    <p class="note">После записи нажмите на круг, чтобы смотреть. Нажмите ещё раз для паузы.</p>
+    <div class="row">
+      <button id="circleStart" class="accent">Запись</button>
+      <button id="circleStop">Стоп</button>
+      <button id="circleCancel">Отмена</button>
+    </div>
+    <div class="timer" id="circleTimer"></div>
+    <div class="info" id="circleInfo"></div>
+    <div class="info"><a id="circleDl" hidden>Сохранить файл</a></div>
+  </section>
+
+  <section>
+    <div class="tag"><b>03</b> / PUSH-УВЕДОМЛЕНИЯ</div>
+    <p class="note">На iPhone работает только после «Добавить на экран Домой» и открытия с иконки.</p>
+    <div class="row">
+      <button id="pushPerm">Разрешить</button>
+      <button id="pushLocal">Тест уведомления</button>
+      <button id="pushSub">Подписаться</button>
+    </div>
+    <textarea id="subBox" readonly hidden></textarea>
+    <div class="row">
+      <button id="subCopy" hidden>Скопировать подписку</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="tag"><b>04</b> / ЖУРНАЛ</div>
+    <pre id="log"></pre>
+  </section>
+</main>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
