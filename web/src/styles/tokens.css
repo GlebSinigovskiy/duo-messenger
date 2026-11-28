@@ -1,0 +1,31 @@
+/* Дизайн-токены: все цвета, отступы и шрифты приложения лежат здесь.
+   Чтобы изменить стиль, правьте значения тут, а не в компонентах. */
+:root {
+  --c-bg: #000000;
+  --c-surface: #0b0b0b;
+  --c-line: #242424;
+  --c-line-strong: #4a4a4a;
+  --c-fg: #f2f2f2;
+  --c-dim: #8a8a8a;
+  --c-red: #ff2a1f;
+
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+
+  --f-mono: "Space Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace;
+  --f-dot: "Doto", "Space Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --t-xs: 11px;
+  --t-sm: 13px;
+  --t-md: 15px;
+
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+}
