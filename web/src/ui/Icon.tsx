@@ -67,7 +67,70 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M16 17l5-5-5-5M21 12H9" />
     </>
   ),
-  down: <path d="M12 5v14M5 12l7 7 7-7" />
+  down: <path d="M12 5v14M5 12l7 7 7-7" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  image: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <circle cx="9" cy="10" r="1.8" />
+      <path d="M21 16l-5-5-8 8" />
+    </>
+  ),
+  camera: (
+    <>
+      <path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </>
+  ),
+  video: (
+    <>
+      <rect x="3" y="6" width="13" height="12" rx="3" />
+      <path d="M16 10.5l5-3v9l-5-3" />
+    </>
+  ),
+  circle: <circle cx="12" cy="12" r="8.5" />,
+  file: (
+    <>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+    </>
+  ),
+  mic: (
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="10" rx="2.5" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>
+  ),
+  flip: (
+    <>
+      <path d="M4 12a8 8 0 0 1 13.5-5.800L20 8.500" />
+      <path d="M20 4v4.500h-4.500" />
+      <path d="M20 12a8 8 0 0 1-13.500 5.800L4 15.500" />
+      <path d="M4 20v-4.500h4.500" />
+    </>
+  ),
+  stop: <rect x="6" y="6" width="12" height="12" rx="2.5" />,
+  play: <path d="M8 5.500v13l11-6.500z" />,
+  pause: (
+    <>
+      <path d="M8 5v14" />
+      <path d="M16 5v14" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M12 4v11M7 11l5 5 5-5" />
+      <path d="M5 20h14" />
+    </>
+  ),
+  left: <path d="M15 5l-7 7 7 7" />,
+  right: <path d="M9 5l7 7-7 7" />
 };
 
 export type IconName = keyof typeof PATHS;

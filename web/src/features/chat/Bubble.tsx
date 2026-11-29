@@ -3,6 +3,7 @@ import type { PointerEvent } from 'react';
 import type { Msg } from './types';
 import { fmtTime } from '../../lib/format';
 import Icon from '../../ui/Icon';
+import MediaContent from './MediaContent';
 import './bubble.css';
 
 export type GroupPos = 'single' | 'first' | 'middle' | 'last';
@@ -19,6 +20,7 @@ type Props = {
   onRetry: (id: string) => void;
   onDiscard: (id: string) => void;
   onJump: (id: string) => void;
+  onOpenMedia: (id: string) => void;
 };
 
 const EMOJI_ONLY = /^[\p{Extended_Pictographic}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}\s]+$/u;
@@ -34,10 +36,11 @@ function isBigEmoji(body: string): boolean {
   return count >= 1 && count <= 3;
 }
 
-function snippet(m: Msg): string {
+export function snippet(m: Msg): string {
   if (m.deleted_at) return 'Сообщение удалено';
   if (m.type === 'text') return m.body ?? '';
-  return 'Вложение';
+  const names: Record<string, string> = { image: 'Фото', video: 'Видео', voice: 'Голосовое сообщение', circle: 'Видеосообщение', file: 'Файл', sticker: 'Стикер' };
+  return names[m.type] ?? 'Вложение';
 }
 
 export default function Bubble(p: Props) {
@@ -78,6 +81,7 @@ export default function Bubble(p: Props) {
   }
 
   const big = !deleted && m.type === 'text' && !!m.body && !p.replyTo && isBigEmoji(m.body);
+  const isMedia = !deleted && m.type !== 'text' && m.type !== 'sticker';
 
   const meta = (
     <span className="bub__meta">
@@ -97,6 +101,7 @@ export default function Bubble(p: Props) {
     'msg--' + p.pos,
     groups.length ? 'msg--reacted' : '',
     big ? 'msg--big' : '',
+    isMedia ? 'msg--media msg--t-' + m.type : '',
     deleted ? 'msg--deleted' : ''
   ]
     .filter(Boolean)
@@ -127,10 +132,14 @@ export default function Bubble(p: Props) {
             <span>{snippet(p.replyTo)}</span>
           </button>
         )}
-        <p className="bub__text">
-          {deleted ? 'Сообщение удалено' : m.body}
-          {meta}
-        </p>
+        {isMedia ? (
+          <MediaContent msg={m} mine={mine} meta={meta} onOpen={p.onOpenMedia} />
+        ) : (
+          <p className="bub__text">
+            {deleted ? 'Сообщение удалено' : m.body}
+            {meta}
+          </p>
+        )}
       </div>
 
       {groups.length > 0 && (

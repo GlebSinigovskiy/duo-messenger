@@ -3,23 +3,36 @@ import { readableOn } from './color';
 
 export type ThemePref = 'system' | 'light' | 'dark';
 export type PaletteId = 'pink' | 'blue' | 'purple' | 'yellow' | 'black';
+export type LoveKind = 'heart' | 'kiss' | 'love' | 'hug' | 'sparkle';
+export type Wall = { kind: 'none' | 'preset' | 'custom'; preset: string; blur: number; dim: number; ver: number };
 export type Prefs = {
   theme: ThemePref;
   palette: PaletteId;
   myBubble: PaletteId | 'accent';
   themBubble: PaletteId | 'neutral';
   motion: 'full' | 'reduced';
+  loveKind: LoveKind;
+  wall: Wall;
 };
 
-// Палитра: отдельные оттенки для светлой и тёмной темы
-export const PALETTES: Record<PaletteId, { label: string; light: string; dark: string }> = {
-  pink: { label: 'Розовый', light: '#FF2998', dark: '#FF3AA3' },
-  blue: { label: 'Синий', light: '#397BEA', dark: '#5B94F2' },
-  purple: { label: 'Фиолетовый', light: '#A84DFF', dark: '#B866FF' },
-  yellow: { label: 'Жёлтый', light: '#FFD32A', dark: '#FFD32A' },
-  black: { label: 'Графит', light: '#171717', dark: '#F5EFEB' }
+// Каждый цвет - пара для градиента, отдельно для светлой и тёмной темы
+export const PALETTES: Record<PaletteId, { label: string; light: string; light2: string; dark: string; dark2: string }> = {
+  pink: { label: 'Розовый', light: '#FF2998', light2: '#FF6A5C', dark: '#FF3AA3', dark2: '#FF7A6B' },
+  blue: { label: 'Синий', light: '#397BEA', light2: '#28C3F0', dark: '#5B94F2', dark2: '#47D0F5' },
+  purple: { label: 'Фиолетовый', light: '#A84DFF', light2: '#5B6CFF', dark: '#B866FF', dark2: '#7584FF' },
+  yellow: { label: 'Жёлтый', light: '#FFD32A', light2: '#FF9F1C', dark: '#FFD32A', dark2: '#FF9F1C' },
+  black: { label: 'Графит', light: '#171717', light2: '#3C3C44', dark: '#F5EFEB', dark2: '#CFC5BE' }
 };
 export const PALETTE_IDS = Object.keys(PALETTES) as PaletteId[];
+
+export function paletteColors(id: PaletteId, theme: 'light' | 'dark'): [string, string] {
+  const p = PALETTES[id];
+  return theme === 'dark' ? [p.dark, p.dark2] : [p.light, p.light2];
+}
+export function gradientOf(id: PaletteId, theme: 'light' | 'dark'): string {
+  const [a, b] = paletteColors(id, theme);
+  return `linear-gradient(135deg, ${a}, ${b})`;
+}
 
 const KEY = 'duo:prefs:v1';
 const DEFAULTS: Prefs = {
@@ -27,14 +40,17 @@ const DEFAULTS: Prefs = {
   palette: 'pink',
   myBubble: 'accent',
   themBubble: 'neutral',
-  motion: 'full'
+  motion: 'full',
+  loveKind: 'heart',
+  wall: { kind: 'none', preset: 'aurora', blur: 0, dim: 0, ver: 0 }
 };
 
 function load(): Prefs {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+    const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+    return { ...DEFAULTS, ...saved, wall: { ...DEFAULTS.wall, ...(saved.wall || {}) } };
   } catch {
-    return { ...DEFAULTS };
+    return { ...DEFAULTS, wall: { ...DEFAULTS.wall } };
   }
 }
 
@@ -62,6 +78,10 @@ export function resolvedTheme(): 'light' | 'dark' {
   return state.theme;
 }
 
+export function reducedMotion(): boolean {
+  return state.motion === 'reduced' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 function setVar(name: string, value: string) {
   document.documentElement.style.setProperty(name, value);
 }
@@ -76,21 +96,22 @@ function apply(animate: boolean) {
   root.dataset.theme = theme;
   root.dataset.motion = state.motion;
 
-  const accent = PALETTES[state.palette][theme];
-  setVar('--accent', accent);
-  setVar('--on-accent', readableOn(accent));
+  const [a, b] = paletteColors(state.palette, theme);
+  setVar('--accent', a);
+  setVar('--accent-2', b);
+  setVar('--grad', `linear-gradient(135deg, ${a}, ${b})`);
+  setVar('--on-accent', readableOn(a));
 
-  const me = state.myBubble === 'accent' ? accent : PALETTES[state.myBubble][theme];
-  setVar('--bubble-me', me);
-  setVar('--on-bubble-me', readableOn(me));
+  const myId: PaletteId = state.myBubble === 'accent' ? state.palette : state.myBubble;
+  setVar('--bubble-me', gradientOf(myId, theme));
+  setVar('--on-bubble-me', readableOn(paletteColors(myId, theme)[0]));
 
   if (state.themBubble === 'neutral') {
     setVar('--bubble-them', 'var(--c-incoming)');
     setVar('--on-bubble-them', 'var(--c-text)');
   } else {
-    const them = PALETTES[state.themBubble][theme];
-    setVar('--bubble-them', them);
-    setVar('--on-bubble-them', readableOn(them));
+    setVar('--bubble-them', gradientOf(state.themBubble, theme));
+    setVar('--on-bubble-them', readableOn(paletteColors(state.themBubble, theme)[0]));
   }
 
   const bg = getComputedStyle(root).getPropertyValue('--c-bg').trim();
@@ -111,10 +132,13 @@ export function setPrefs(patch: Partial<Prefs>) {
   emit();
 }
 
+export function setWall(patch: Partial<Wall>) {
+  setPrefs({ wall: { ...state.wall, ...patch } });
+}
+
 export function initPrefs() {
   apply(false);
-  const mq = window.matchMedia('(prefers-color-scheme: dark)');
-  mq.addEventListener('change', () => {
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (state.theme === 'system') {
       apply(true);
       emit();

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
-import type { Msg, Profile, Reaction } from './types';
+import type { MediaJobInput, MediaKind, Msg, Profile, Reaction } from './types';
+import { baseMime, extFor, removeFiles, uploadBlob } from '../../lib/media';
 
 const PAGE = 50;
 const SELECT = '*, message_reactions(user_id, emoji)';
@@ -16,6 +17,7 @@ type OutItem = {
   body: string;
   reply_to: string | null;
   created_at: string;
+  effect?: string | null;
 };
 
 const ts = (m: { created_at: string }) => new Date(m.created_at).getTime();
@@ -67,6 +69,7 @@ function outToMsg(o: OutItem): Msg {
     created_at: o.created_at,
     edited_at: null,
     deleted_at: null,
+    effect: o.effect ?? null,
     reactions: [],
     status: 'sending'
   };
@@ -95,12 +98,15 @@ export function useChat(session: Session) {
   const [visibleTick, setVisibleTick] = useState(0);
 
   const outbox = useRef<OutItem[]>(readJson<OutItem[]>(OUTBOX_KEY, []));
+  const jobs = useRef(new Map<string, MediaJobInput & { replyTo: string | null }>());
   const flushing = useRef(false);
   const firstSync = useRef(true);
   const partnerId = useRef<string | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const messagesRef = useRef<Msg[]>(messages);
   messagesRef.current = messages;
+  const convIdRef = useRef<string | null>(null);
+  convIdRef.current = convId;
 
   const notify = useCallback((text: string) => {
     setToast(text);
@@ -196,7 +202,8 @@ export function useChat(session: Session) {
             sender_id: item.sender_id,
             type: 'text',
             body: item.body,
-            reply_to: item.reply_to
+            reply_to: item.reply_to,
+            ...(item.effect ? { effect: item.effect } : {})
           })
           .select(SELECT)
           .single();
@@ -228,7 +235,7 @@ export function useChat(session: Session) {
   }, [notify]);
 
   const send = useCallback(
-    (text: string, replyTo: string | null) => {
+    (text: string, replyTo: string | null, effect: string | null = null) => {
       const body = text.trim();
       if (!body || !convId) return;
       const item: OutItem = {
@@ -237,7 +244,8 @@ export function useChat(session: Session) {
         sender_id: me,
         body,
         reply_to: replyTo,
-        created_at: new Date().toISOString()
+        created_at: new Date().toISOString(),
+        effect
       };
       outbox.current.push(item);
       saveOutbox();
@@ -250,6 +258,11 @@ export function useChat(session: Session) {
   const retry = useCallback(
     (id: string) => {
       const m = messagesRef.current.find((x) => x.id === id);
+      if (m && jobs.current.has(id)) {
+        setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, status: 'sending' } : x)));
+        void runJob(id);
+        return;
+      }
       if (!m || !m.body) return;
       outbox.current.push({
         id: m.id,
@@ -257,7 +270,8 @@ export function useChat(session: Session) {
         sender_id: m.sender_id,
         body: m.body,
         reply_to: m.reply_to,
-        created_at: m.created_at
+        created_at: m.created_at,
+        effect: m.effect
       });
       saveOutbox();
       setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, status: 'sending' } : x)));
@@ -267,6 +281,7 @@ export function useChat(session: Session) {
   );
 
   const discard = useCallback((id: string) => {
+    jobs.current.delete(id);
     outbox.current = outbox.current.filter((o) => o.id !== id);
     saveOutbox();
     setMessages((prev) => prev.filter((m) => m.id !== id));
@@ -333,6 +348,109 @@ export function useChat(session: Session) {
     [me, notify]
   );
 
+  // ---------- Фото, видео, голосовые, кружки, файлы ----------
+  const runJob = useCallback(
+    async (id: string) => {
+      const job = jobs.current.get(id);
+      const cid = convIdRef.current;
+      if (!job || !cid) return;
+      try {
+        const base = cid + '/' + me + '/' + id;
+        const path = base + '.' + extFor(job.blob.type, job.fileName);
+        await uploadBlob('chat-media', path, job.blob);
+        let thumbPath: string | undefined;
+        if (job.thumb) {
+          thumbPath = base + '_t.jpg';
+          await uploadBlob('chat-media', thumbPath, job.thumb);
+        }
+        const meta = { ...job.meta, thumb: thumbPath, mime: job.meta.mime ?? baseMime(job.blob.type) };
+        const res = await supabase
+          .from('messages')
+          .insert({
+            id,
+            client_id: id,
+            conversation_id: cid,
+            sender_id: me,
+            type: job.kind,
+            media_path: path,
+            media_meta: meta,
+            reply_to: job.replyTo
+          })
+          .select(SELECT)
+          .single();
+        if (res.error && res.error.code !== '23505') throw res.error;
+        if (res.data) {
+          const saved = fromRow(res.data as Row);
+          setMessages((prev) => {
+            const old = prev.find((m) => m.id === id);
+            return mergeMsgs(prev, [{ ...saved, local: old?.local }]);
+          });
+        } else {
+          setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, status: undefined } : m)));
+        }
+        jobs.current.delete(id);
+      } catch {
+        setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, status: 'failed' } : m)));
+        notify(navigator.onLine ? 'Не удалось отправить файл' : 'Нет интернета: нажмите «Повторить», когда появится связь');
+      }
+    },
+    [me, notify]
+  );
+
+  const sendMedia = useCallback(
+    (input: MediaJobInput & { replyTo: string | null }) => {
+      const cid = convIdRef.current;
+      if (!cid) return;
+      const id = crypto.randomUUID();
+      jobs.current.set(id, input);
+      const kind: MediaKind = input.kind;
+      const msg: Msg = {
+        id,
+        conversation_id: cid,
+        sender_id: me,
+        client_id: id,
+        type: kind,
+        body: null,
+        media_path: null,
+        media_meta: { ...input.meta },
+        sticker_id: null,
+        reply_to: input.replyTo,
+        created_at: new Date().toISOString(),
+        edited_at: null,
+        deleted_at: null,
+        effect: null,
+        reactions: [],
+        status: 'sending',
+        local: {
+          url: URL.createObjectURL(input.blob),
+          thumb: input.thumb ? URL.createObjectURL(input.thumb) : undefined
+        }
+      };
+      setMessages((prev) => mergeMsgs(prev, [msg]));
+      void runJob(id);
+    },
+    [me, runJob]
+  );
+
+  const setAvatar = useCallback(
+    async (blob: Blob) => {
+      try {
+        const old = mine?.avatar_path ?? null;
+        const path = me + '/' + Date.now() + '.jpg';
+        await uploadBlob('avatars', path, blob);
+        const { error } = await supabase.from('profiles').update({ avatar_path: path }).eq('id', me);
+        if (error) throw error;
+        setMine((p) => (p ? { ...p, avatar_path: path } : p));
+        if (old) removeFiles('avatars', [old]);
+        return true;
+      } catch {
+        notify('Не удалось сменить аватар');
+        return false;
+      }
+    },
+    [me, mine, notify]
+  );
+
   const updateMyProfile = useCallback(
     async (patch: { display_name?: string; status?: string }) => {
       const { error } = await supabase.from('profiles').update(patch).eq('id', me);
@@ -374,7 +492,7 @@ export function useChat(session: Session) {
           const row = payload.new as Omit<Msg, 'reactions' | 'status'>;
           setMessages((prev) => {
             const existing = prev.find((m) => m.id === row.id);
-            return mergeMsgs(prev, [{ ...row, reactions: existing?.reactions ?? [] }]);
+            return mergeMsgs(prev, [{ ...row, reactions: existing?.reactions ?? [], local: existing?.local }]);
           });
         }
       )
@@ -395,6 +513,11 @@ export function useChat(session: Session) {
           if (r.user_id !== me) setPartnerReadAt(r.last_read_at);
         }
       )
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, (payload) => {
+        const row = payload.new as Profile;
+        if (row.id === me) setMine((p) => (p ? { ...p, ...row } : p));
+        else setPartner((p) => (p ? { ...p, ...row } : p));
+      })
       .on('presence', { event: 'sync' }, () => {
         const pid = partnerId.current;
         setPartnerOnline(!!pid && pid in channel.presenceState());
@@ -471,7 +594,7 @@ export function useChat(session: Session) {
     const t = window.setTimeout(() => {
       writeJson(
         CACHE_KEY,
-        messages.filter((m) => !m.status).slice(-100)
+        messages.filter((m) => !m.status).slice(-100).map(({ local: _local, ...m }) => m)
       );
     }, 600);
     return () => window.clearTimeout(t);
@@ -490,6 +613,8 @@ export function useChat(session: Session) {
     loadError,
     toast,
     send,
+    sendMedia,
+    setAvatar,
     retry,
     discard,
     edit,

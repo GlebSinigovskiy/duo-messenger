@@ -6,15 +6,25 @@
   flex-direction: column;
   padding: calc(var(--safe-t) + 56px) calc(var(--safe-r) + 28px) calc(var(--safe-b) + 28px) calc(var(--safe-l) + 28px);
 }
-.login__deco { position: absolute; left: 0; top: 0; width: 100%; height: 46%; pointer-events: none; }
-.l-ink { fill: var(--c-deco); }
-.l-line { fill: none; stroke: var(--accent); stroke-width: 1.6; opacity: 0.55; }
-.l-dot { fill: var(--accent); }
+.login__hero {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 52%;
+  border-radius: 0 0 44px 44px;
+  background:
+    radial-gradient(80% 60% at 10% 0%, color-mix(in srgb, #fff 36%, transparent), transparent 62%),
+    radial-gradient(70% 55% at 100% 70%, color-mix(in srgb, var(--accent-2) 70%, #a84dff), transparent 70%),
+    var(--grad);
+  animation: heroin 0.8s var(--ease);
+}
+@keyframes heroin { from { transform: translateY(-30px); opacity: 0; } }
 
-.login__head { position: relative; margin-bottom: 36px; }
-.login__head h1 { font-family: var(--f-display); font-weight: 800; font-size: 76px; line-height: 1; letter-spacing: -0.05em; }
-.login__head h1 i { color: var(--accent); font-style: normal; }
-.login__head p { margin-top: 8px; color: var(--c-dim); font-weight: 600; }
+.login__head { position: relative; margin-bottom: 36px; color: var(--on-accent); }
+.login__head h1 { font-family: var(--f-display); font-weight: 800; font-size: 84px; line-height: 1; letter-spacing: -0.05em; }
+.login__head h1 i { font-style: normal; opacity: 0.9; }
+.login__head p { margin-top: 8px; font-weight: 700; opacity: 0.9; }
 
-.login form { position: relative; margin-top: auto; max-width: 420px; width: 100%; }
+.login form { position: relative; margin-top: auto; max-width: 420px; width: 100%; animation: up var(--dur-3) var(--ease) 0.1s both; }
 .login__error { min-height: 22px; margin: 2px 0 12px 4px; color: var(--c-danger); font-size: 14px; font-weight: 600; }

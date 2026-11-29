@@ -18,6 +18,7 @@ type Props = {
   onReact: (id: string, emoji: string) => void;
   onRetry: (id: string) => void;
   onDiscard: (id: string) => void;
+  onOpenMedia: (id: string) => void;
 };
 
 const GROUP_MS = 5 * 60 * 1000;
@@ -131,6 +132,7 @@ export default function MessageList(p: Props) {
         onRetry={p.onRetry}
         onDiscard={p.onDiscard}
         onJump={jump}
+        onOpenMedia={p.onOpenMedia}
       />
     );
   });

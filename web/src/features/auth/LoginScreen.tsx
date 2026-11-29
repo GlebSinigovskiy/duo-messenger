@@ -42,11 +42,7 @@ export default function LoginScreen() {
 
   return (
     <main className="login">
-      <svg className="login__deco" viewBox="0 0 400 420" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
-        <path className="l-ink" d="M400 120c-64-6-110 40-100 100s56 92 100 84z" />
-        <path className="l-line" d="M40 80c70-50 170-30 190 40" />
-        <circle className="l-dot" cx="330" cy="60" r="9" />
-      </svg>
+      <div className="login__hero" aria-hidden="true" />
 
       <div className="login__head">
         <h1>Duo<i>.</i></h1>

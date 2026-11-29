@@ -11,8 +11,8 @@
 .msg--single, .msg--first { margin-top: 10px; }
 .msg--me { align-items: flex-end; }
 .msg--them { align-items: flex-start; }
-.list__inner > .msg:last-child { animation: pop var(--dur-2) var(--ease); }
-@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
+.list__inner > .msg:last-child { animation: pop var(--dur-3) var(--spring); }
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(0.94); } }
 
 .bub { max-width: 80%; }
 .bub__text {
@@ -25,7 +25,7 @@
 .bub__text::after { content: ""; display: block; clear: both; }
 
 .msg--me .bub { background: var(--bubble-me); color: var(--on-bubble-me); }
-.msg--them .bub { background: var(--bubble-them); color: var(--on-bubble-them); }
+.msg--them .bub { background: var(--bubble-them); color: var(--on-bubble-them); box-shadow: inset 0 0 0 1px var(--c-line); }
 
 /* формы: порядок углов TL TR BR BL */
 .msg--me.msg--single .bub { border-radius: var(--rb) var(--rb) var(--rt) var(--rb); }
@@ -118,3 +118,11 @@
   30% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 40%, transparent); }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
+
+/* ---------- Медиа в сообщениях ---------- */
+.msg--t-image .bub, .msg--t-video .bub { padding: 0; overflow: hidden; }
+.msg--t-circle .bub { background: none !important; box-shadow: none !important; padding: 0; overflow: visible; }
+.msg--t-voice .bub, .msg--t-file .bub { min-width: 236px; padding: 10px 14px 7px; }
+.msg--t-voice .bub__meta, .msg--t-file .bub__meta { float: none; margin: 0; }
+.msg--media .bub__quote { width: calc(100% - 16px); }
+.msg--t-image .bub__quote, .msg--t-video .bub__quote, .msg--t-circle .bub__quote { margin: 6px 8px; }

@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, PointerEvent } from 'react';
 import Icon from '../../ui/Icon';
+import type { IconName } from '../../ui/Icon';
+import CircleStage from './CircleStage';
+import type { MediaJobInput } from './types';
+import { MAX_UPLOAD, baseMime, extFor, fmtDur, processImage, videoInfo } from '../../lib/media';
+import { mediaErrorText, openCamera, startVoice } from '../../lib/recorders';
+import type { Camera, Rec } from '../../lib/recorders';
 import './composer.css';
 
 type Props = {
@@ -11,32 +17,77 @@ type Props = {
   onSend: (text: string) => void;
   onSaveEdit: (text: string) => void;
   onCancelContext: () => void;
+  onSendMedia: (job: MediaJobInput) => void;
+  notify: (t: string) => void;
 };
+
+type RecUi = { type: 'voice' | 'circle'; phase: 'holding' | 'locked'; ms: number; level: number; dx: number; lock: number; cancelling: boolean };
+type Mode = 'voice' | 'circle';
+
+const MAX_VOICE = 300000;
+const MAX_CIRCLE = 60000;
 
 export default function Composer(p: Props) {
   const [text, setText] = useState('');
-  const ref = useRef<HTMLTextAreaElement>(null);
-  const coarse = useRef(window.matchMedia('(pointer: coarse)').matches);
+  const [mode, setMode] = useState<Mode>(() => (localStorage.getItem('duo:micmode') === 'circle' ? 'circle' : 'voice'));
+  const [menu, setMenu] = useState(false);
+  const [rec, setRec] = useState<RecUi | null>(null);
+  const [cam, setCam] = useState<{ stream: MediaStream; facing: 'user' | 'environment'; ready: boolean } | null>(null);
+  const [levels, setLevels] = useState<number[]>([]);
 
-  // Вошли в режим правки: подставляем текст сообщения
+  const ta = useRef<HTMLTextAreaElement>(null);
+  const coarse = useRef(window.matchMedia('(pointer: coarse)').matches);
+  const recRef = useRef<RecUi | null>(null);
+  const voice = useRef<Rec | null>(null);
+  const camera = useRef<Camera | null>(null);
+  const camRec = useRef<Rec | null>(null);
+  const g = useRef({ x: 0, y: 0, timer: 0, started: false, held: false, locked: false, cancel: false, suppress: false });
+  const inputs = {
+    gallery: useRef<HTMLInputElement>(null),
+    shot: useRef<HTMLInputElement>(null),
+    video: useRef<HTMLInputElement>(null),
+    file: useRef<HTMLInputElement>(null)
+  };
+
+  const update = (fn: (r: RecUi) => RecUi) => {
+    setRec((r) => {
+      const next = r ? fn(r) : r;
+      recRef.current = next;
+      return next;
+    });
+  };
+  const clearRec = () => {
+    recRef.current = null;
+    setRec(null);
+    setLevels([]);
+  };
+
   useEffect(() => {
     if (p.editing && p.editText !== null) {
       setText(p.editText);
-      ref.current?.focus();
+      ta.current?.focus();
     }
   }, [p.editing, p.editText]);
 
   useEffect(() => {
-    if (p.replyName) ref.current?.focus();
+    if (p.replyName) ta.current?.focus();
   }, [p.replyName]);
 
-  // Поле растёт вместе с текстом (до пяти строк)
   useEffect(() => {
-    const el = ref.current;
+    const el = ta.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = Math.min(el.scrollHeight, 132) + 'px';
   }, [text]);
+
+  useEffect(
+    () => () => {
+      voice.current?.cancel();
+      camRec.current?.cancel();
+      camera.current?.close();
+    },
+    []
+  );
 
   const can = text.trim().length > 0;
 
@@ -54,12 +105,258 @@ export default function Composer(p: Props) {
     }
   };
 
+  // ---------- Вложения ----------
+  const handleFiles = async (files: FileList | null, kind: 'image' | 'video' | 'file') => {
+    if (!files) return;
+    setMenu(false);
+    for (const f of Array.from(files).slice(0, 10)) {
+      try {
+        if (f.size > MAX_UPLOAD) {
+          p.notify('«' + f.name + '» больше 50 МБ');
+          continue;
+        }
+        if (kind === 'image') {
+          const r = await processImage(f);
+          p.onSendMedia({
+            kind: 'image',
+            blob: r.blob,
+            thumb: r.thumb,
+            meta: { w: r.width, h: r.height, mime: 'image/jpeg', size: r.blob.size, name: f.name },
+            fileName: 'photo.jpg'
+          });
+        } else if (kind === 'video') {
+          const info = await videoInfo(f);
+          p.onSendMedia({
+            kind: 'video',
+            blob: f,
+            thumb: info.poster,
+            meta: { w: info.width, h: info.height, duration: info.duration, mime: baseMime(f.type) || 'video/mp4', size: f.size, name: f.name },
+            fileName: f.name
+          });
+        } else {
+          p.onSendMedia({
+            kind: 'file',
+            blob: f,
+            thumb: null,
+            meta: { name: f.name, size: f.size, mime: baseMime(f.type) },
+            fileName: f.name
+          });
+        }
+      } catch {
+        p.notify('Не удалось обработать «' + f.name + '»');
+      }
+    }
+    Object.values(inputs).forEach((r) => {
+      if (r.current) r.current.value = '';
+    });
+  };
+
+  // ---------- Запись ----------
+  const toggleMode = () => {
+    const next: Mode = mode === 'voice' ? 'circle' : 'voice';
+    setMode(next);
+    localStorage.setItem('duo:micmode', next);
+    navigator.vibrate?.(10);
+  };
+
+  const closeCamera = () => {
+    camera.current?.close();
+    camera.current = null;
+    camRec.current = null;
+    setCam(null);
+  };
+
+  const beginHold = async () => {
+    const s = g.current;
+    s.started = true;
+    const type = mode;
+    const next: RecUi = { type, phase: 'holding', ms: 0, level: 0, dx: 0, lock: 0, cancelling: false };
+    recRef.current = next;
+    setRec(next);
+    try {
+      if (type === 'voice') {
+        voice.current = await startVoice(
+          (ms) => update((r) => ({ ...r, ms })),
+          (level) => {
+            update((r) => ({ ...r, level }));
+            setLevels((a) => [...a.slice(-39), level]);
+          },
+          MAX_VOICE
+        );
+      } else {
+        const c = await openCamera('user');
+        camera.current = c;
+        setCam({ stream: c.stream, facing: c.facing, ready: false });
+        camRec.current = c.record((ms) => update((r) => ({ ...r, ms })), MAX_CIRCLE);
+      }
+    } catch (err) {
+      s.started = false;
+      closeCamera();
+      clearRec();
+      p.notify(mediaErrorText(err));
+      return;
+    }
+    // отпустили палец, пока шёл запрос разрешения: запись остаётся включённой
+    if (!s.held && !s.locked) {
+      s.locked = true;
+      update((r) => ({ ...r, phase: 'locked' }));
+    }
+  };
+
+  const stopAndSend = async (send: boolean) => {
+    const cur = recRef.current;
+    if (!cur) return;
+    const ctl = cur.type === 'voice' ? voice.current : camRec.current;
+    voice.current = null;
+    camRec.current = null;
+    clearRec();
+    if (!ctl) {
+      closeCamera();
+      return;
+    }
+    if (!send) {
+      ctl.cancel();
+      closeCamera();
+      return;
+    }
+    try {
+      const res = await ctl.stop();
+      closeCamera();
+      if (res.duration < 0.9) {
+        p.notify('Слишком короткая запись');
+        return;
+      }
+      if (cur.type === 'voice') {
+        p.onSendMedia({
+          kind: 'voice',
+          blob: res.blob,
+          thumb: null,
+          meta: { duration: res.duration, wave: res.wave, mime: baseMime(res.mime), size: res.blob.size },
+          fileName: 'voice.' + extFor(res.mime)
+        });
+      } else {
+        const info = await videoInfo(res.blob, true);
+        p.onSendMedia({
+          kind: 'circle',
+          blob: res.blob,
+          thumb: info.poster,
+          meta: { duration: info.duration || res.duration, w: info.width, h: info.height, mime: baseMime(res.mime), size: res.blob.size },
+          fileName: 'circle.' + extFor(res.mime)
+        });
+      }
+    } catch {
+      closeCamera();
+      p.notify('Не удалось сохранить запись');
+    }
+  };
+
+  const onMicDown = (e: PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const s = g.current;
+    s.x = e.clientX;
+    s.y = e.clientY;
+    s.held = true;
+    s.started = false;
+    s.cancel = false;
+    s.suppress = false;
+    if (recRef.current?.phase === 'locked') return; // в зафиксированном режиме кнопка отправляет
+    s.locked = false;
+    s.timer = window.setTimeout(() => void beginHold(), 230);
+  };
+
+  const onMicMove = (e: PointerEvent<HTMLButtonElement>) => {
+    const s = g.current;
+    if (!s.started || s.locked) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    s.cancel = dx < -90;
+    update((r) => ({ ...r, dx: Math.min(0, dx), lock: Math.min(1, Math.max(0, -dy / 80)), cancelling: s.cancel }));
+    if (dy < -80) {
+      s.locked = true;
+      s.cancel = false;
+      navigator.vibrate?.(15);
+      update((r) => ({ ...r, phase: 'locked', dx: 0, lock: 1, cancelling: false }));
+    }
+  };
+
+  const onMicUp = () => {
+    const s = g.current;
+    s.held = false;
+    window.clearTimeout(s.timer);
+    if (recRef.current?.phase === 'locked' && !s.started) {
+      void stopAndSend(true); // повторное нажатие в зафиксированном режиме = отправить
+      return;
+    }
+    if (!s.started) {
+      toggleMode(); // короткое нажатие меняет микрофон на камеру и обратно
+      return;
+    }
+    if (s.locked) return;
+    void stopAndSend(!s.cancel);
+  };
+
+  // «+» → «Видеокружок»: сначала предпросмотр с выбором камеры, потом запись
+  const openCircleReady = async (facing: 'user' | 'environment' = 'user') => {
+    setMenu(false);
+    try {
+      camera.current?.close();
+      const c = await openCamera(facing);
+      camera.current = c;
+      setCam({ stream: c.stream, facing, ready: true });
+    } catch (err) {
+      closeCamera();
+      p.notify(mediaErrorText(err));
+    }
+  };
+
+  const startReadyRecording = () => {
+    const c = camera.current;
+    if (!c) return;
+    try {
+      camRec.current = c.record((ms) => update((r) => ({ ...r, ms })), MAX_CIRCLE);
+      const next: RecUi = { type: 'circle', phase: 'locked', ms: 0, level: 0, dx: 0, lock: 1, cancelling: false };
+      recRef.current = next;
+      setRec(next);
+      setCam((v) => (v ? { ...v, ready: false } : v));
+    } catch (err) {
+      p.notify(mediaErrorText(err));
+    }
+  };
+
   const ctx = p.editing ? 'Изменение сообщения' : p.replyName;
   const ctxText = p.editing ? p.editText : p.replyText;
+  const recording = !!rec;
+
+  const attach: { icon: IconName; label: string; run: () => void }[] = [
+    { icon: 'image', label: 'Фото из галереи', run: () => inputs.gallery.current?.click() },
+    { icon: 'camera', label: 'Сделать фото', run: () => inputs.shot.current?.click() },
+    { icon: 'video', label: 'Видео из галереи', run: () => inputs.video.current?.click() },
+    { icon: 'circle', label: 'Видеокружок', run: () => void openCircleReady() },
+    { icon: 'file', label: 'Файл', run: () => inputs.file.current?.click() }
+  ];
 
   return (
     <div className="composer">
-      {ctx && (
+      {cam && (
+        <CircleStage
+          stream={cam.stream}
+          mirrored={cam.facing === 'user'}
+          phase={cam.ready ? 'ready' : rec?.phase ?? 'holding'}
+          ms={rec?.ms ?? 0}
+          maxMs={MAX_CIRCLE}
+          cancelling={!!rec?.cancelling}
+          onFlip={() => void openCircleReady(cam.facing === 'user' ? 'environment' : 'user')}
+          onRecord={startReadyRecording}
+          onSend={() => void stopAndSend(true)}
+          onCancel={() => {
+            if (recRef.current) void stopAndSend(false);
+            else closeCamera();
+          }}
+        />
+      )}
+
+      {ctx && !recording && (
         <div className="composer__ctx">
           <span className="composer__bar" />
           <div>
@@ -77,27 +374,102 @@ export default function Composer(p: Props) {
           </button>
         </div>
       )}
-      <div className="composer__row">
-        <textarea
-          ref={ref}
-          rows={1}
-          value={text}
-          placeholder="Сообщение…"
-          enterKeyHint="send"
-          autoCapitalize="sentences"
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={onKey}
-        />
+
+      {menu && (
+        <>
+          <div className="composer__backdrop" onClick={() => setMenu(false)} />
+          <div className="attach" role="menu">
+            {attach.map((a, i) => (
+              <button key={a.label} role="menuitem" style={{ animationDelay: i * 30 + 'ms' }} onClick={a.run}>
+                <span className="attach__ico"><Icon name={a.icon} size={20} /></span>
+                {a.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className={recording ? 'composer__row recording' : 'composer__row'}>
         <button
-          className={can ? 'composer__send in' : 'composer__send'}
-          aria-label={p.editing ? 'Сохранить' : 'Отправить'}
-          tabIndex={can ? 0 : -1}
-          onPointerDown={(e) => e.preventDefault()}
-          onClick={submit}
+          className={menu ? 'composer__plus open' : 'composer__plus'}
+          aria-label="Вложения"
+          onClick={() => setMenu((v) => !v)}
+          disabled={recording}
         >
-          <Icon name={p.editing ? 'check' : 'send'} size={22} />
+          <Icon name="plus" size={24} />
         </button>
+
+        <div className="composer__field">
+          <textarea
+            ref={ta}
+            rows={1}
+            value={text}
+            placeholder="Сообщение…"
+            enterKeyHint="send"
+            autoCapitalize="sentences"
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={onKey}
+          />
+          {rec && (
+            <div className={rec.cancelling ? 'recbar cancelling' : 'recbar'}>
+              {rec.phase === 'locked' && (
+                <button className="recbar__trash" onClick={() => void stopAndSend(false)} aria-label="Удалить запись">
+                  <Icon name="trash" size={20} />
+                </button>
+              )}
+              <span className="recbar__time"><i />{fmtDur(rec.ms / 1000)}</span>
+              {rec.type === 'voice' ? (
+                <span className="recbar__wave" aria-hidden="true">
+                  {Array.from({ length: 28 }, (_, i) => {
+                    const v = levels[levels.length - 28 + i] ?? 0;
+                    return <i key={i} style={{ height: 14 + v * 86 + '%' }} />;
+                  })}
+                </span>
+              ) : (
+                <span className="recbar__txt">Видеосообщение</span>
+              )}
+              {rec.phase === 'holding' && (
+                <span className="recbar__hint" style={{ transform: `translateX(${rec.dx}px)` }}>
+                  {rec.cancelling ? 'Отпустите: отмена' : '← отмена'}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="composer__act">
+          <button
+            className={can ? 'composer__send in' : 'composer__send'}
+            aria-label={p.editing ? 'Сохранить' : 'Отправить'}
+            tabIndex={can ? 0 : -1}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={submit}
+          >
+            <Icon name={p.editing ? 'check' : 'send'} size={22} />
+          </button>
+
+          <button
+            className={`composer__mic${can ? ' hide' : ''}${recording ? ' rec' : ''}${rec?.phase === 'locked' ? ' locked' : ''}`}
+            aria-label={mode === 'voice' ? 'Голосовое сообщение: зажмите' : 'Видеосообщение: зажмите'}
+            onPointerDown={onMicDown}
+            onPointerMove={onMicMove}
+            onPointerUp={onMicUp}
+            onPointerCancel={() => void stopAndSend(false)}
+            onContextMenu={(e) => e.preventDefault()}
+            style={rec?.phase === 'holding' ? { transform: `scale(1.35) translateY(${-rec.lock * 36}px)` } : undefined}
+          >
+            {rec?.phase === 'locked' ? <Icon name="send" size={22} /> : <Icon name={mode === 'voice' ? 'mic' : 'video'} size={22} />}
+            {rec?.phase === 'holding' && (
+              <span className="lockhint" style={{ opacity: 0.4 + rec.lock * 0.6 }}><Icon name="lock" size={16} /></span>
+            )}
+          </button>
+        </div>
       </div>
+
+      <input ref={inputs.gallery} type="file" accept="image/*" multiple hidden onChange={(e) => void handleFiles(e.target.files, 'image')} />
+      <input ref={inputs.shot} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void handleFiles(e.target.files, 'image')} />
+      <input ref={inputs.video} type="file" accept="video/*" hidden onChange={(e) => void handleFiles(e.target.files, 'video')} />
+      <input ref={inputs.file} type="file" multiple hidden onChange={(e) => void handleFiles(e.target.files, 'file')} />
     </div>
   );
 }

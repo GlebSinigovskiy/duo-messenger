@@ -1,8 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Profile } from '../chat/types';
-import { PALETTES, PALETTE_IDS, setPrefs, usePrefs } from '../../lib/prefs';
+import { PALETTES, PALETTE_IDS, setPrefs, setWall, usePrefs } from '../../lib/prefs';
 import type { PaletteId, ThemePref } from '../../lib/prefs';
+import { WALLPAPERS } from '../../lib/wallpapers';
+import { idbSet } from '../../lib/idb';
+import { processSquare, processWallpaper } from '../../lib/media';
 import { Card, Row, Segmented, Swatches, Switch } from '../../ui/controls';
+import Avatar from '../../ui/Avatar';
+import Wall from '../../ui/Wall';
 import Icon from '../../ui/Icon';
 import './settings.css';
 
@@ -12,20 +17,29 @@ type Props = {
   email: string;
   onBack: () => void;
   onSaveProfile: (patch: { display_name?: string; status?: string }) => Promise<boolean>;
+  onSetAvatar: (blob: Blob) => Promise<boolean>;
   onSignOut: () => void;
 };
 
-export default function SettingsScreen({ shown, mine, email, onBack, onSaveProfile, onSignOut }: Props) {
+export default function SettingsScreen({ shown, mine, email, onBack, onSaveProfile, onSetAvatar, onSignOut }: Props) {
   const prefs = usePrefs();
   const [name, setName] = useState(mine?.display_name ?? '');
   const [status, setStatus] = useState(mine?.status ?? '');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [localAvatar, setLocalAvatar] = useState<string | null>(null);
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const wallInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setName(mine?.display_name ?? '');
     setStatus(mine?.status ?? '');
   }, [mine?.display_name, mine?.status]);
+
+  useEffect(() => () => {
+    if (localAvatar) URL.revokeObjectURL(localAvatar);
+  }, [localAvatar]);
 
   const dirty = name.trim() !== (mine?.display_name ?? '') || status.trim() !== (mine?.status ?? '');
 
@@ -38,13 +52,49 @@ export default function SettingsScreen({ shown, mine, email, onBack, onSaveProfi
     if (ok) window.setTimeout(() => setSaved(false), 1800);
   };
 
+  const pickAvatar = async (f: File | undefined) => {
+    if (!f) return;
+    setAvatarBusy(true);
+    try {
+      const blob = await processSquare(f, 512);
+      setLocalAvatar(URL.createObjectURL(blob));
+      await onSetAvatar(blob);
+    } catch {
+      /* ошибку покажет onSetAvatar или обработка изображения */
+    } finally {
+      setAvatarBusy(false);
+      if (avatarInput.current) avatarInput.current.value = '';
+    }
+  };
+
+  const pickWall = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const blob = await processWallpaper(f);
+      await idbSet('wallpaper', blob);
+      setWall({ kind: 'custom', ver: prefs.wall.ver + 1 });
+    } catch {
+      /* не удалось обработать фото */
+    } finally {
+      if (wallInput.current) wallInput.current.value = '';
+    }
+  };
+
   const myColors = [
-    { value: 'accent' as const, color: 'var(--accent)', label: 'Как основной цвет', ring: true },
-    ...PALETTE_IDS.map((id) => ({ value: id as PaletteId | 'accent', color: PALETTES[id].light, label: PALETTES[id].label }))
+    { value: 'accent' as const, color: 'var(--grad)', label: 'Как основной цвет', ring: true },
+    ...PALETTE_IDS.map((id) => ({
+      value: id as PaletteId | 'accent',
+      color: `linear-gradient(135deg, ${PALETTES[id].light}, ${PALETTES[id].light2})`,
+      label: PALETTES[id].label
+    }))
   ];
   const themColors = [
     { value: 'neutral' as const, color: 'var(--c-incoming)', label: 'Нейтральный', ring: true },
-    ...PALETTE_IDS.map((id) => ({ value: id as PaletteId | 'neutral', color: PALETTES[id].light, label: PALETTES[id].label }))
+    ...PALETTE_IDS.map((id) => ({
+      value: id as PaletteId | 'neutral',
+      color: `linear-gradient(135deg, ${PALETTES[id].light}, ${PALETTES[id].light2})`,
+      label: PALETTES[id].label
+    }))
   ];
 
   return (
@@ -58,6 +108,17 @@ export default function SettingsScreen({ shown, mine, email, onBack, onSaveProfi
 
       <div className="settings__scroll">
         <Card title="Профиль">
+          <div className="avatarpick">
+            <button className="avatarpick__btn" onClick={() => avatarInput.current?.click()} disabled={avatarBusy} aria-label="Сменить аватар">
+              <Avatar profile={mine} size={96} localUrl={localAvatar} />
+              <span className="avatarpick__cam">{avatarBusy ? <span className="mspin small" /> : <Icon name="camera" size={18} />}</span>
+            </button>
+            <div>
+              <b>Ваш аватар</b>
+              <small>Нажмите, чтобы выбрать фото</small>
+            </div>
+            <input ref={avatarInput} type="file" accept="image/*" hidden onChange={(e) => void pickAvatar(e.target.files?.[0])} />
+          </div>
           <label className="field">
             <span>Имя</span>
             <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} autoComplete="off" />
@@ -85,33 +146,66 @@ export default function SettingsScreen({ shown, mine, email, onBack, onSaveProfi
             options={[
               { value: 'light', label: 'Светлая', icon: 'sun' },
               { value: 'dark', label: 'Тёмная', icon: 'moon' },
-              { value: 'system', label: 'Как в системе', icon: 'system' }
+              { value: 'system', label: 'Системная', icon: 'system' }
             ]}
           />
           <Row label="Меньше анимации">
-            <Switch
-              label="Меньше анимации"
-              checked={prefs.motion === 'reduced'}
-              onChange={(v) => setPrefs({ motion: v ? 'reduced' : 'full' })}
-            />
+            <Switch label="Меньше анимации" checked={prefs.motion === 'reduced'} onChange={(v) => setPrefs({ motion: v ? 'reduced' : 'full' })} />
           </Row>
         </Card>
 
-        <Card title="Цвета чата">
-          <div className="preview">
-            <div className="msg msg--them msg--single">
-              <div className="bub"><p className="bub__text">Ты уже дома?<span className="bub__meta"><time>21:14</time></span></p></div>
-            </div>
-            <div className="msg msg--me msg--single">
-              <div className="bub"><p className="bub__text">Да!<span className="bub__meta"><time>21:15</time></span></p></div>
+        <Card title="Фон чата">
+          <div className="wallprev">
+            <Wall wall={prefs.wall} />
+            <div className="wallprev__msgs">
+              <div className="msg msg--them msg--single"><div className="bub"><p className="bub__text">Ты уже дома?<span className="bub__meta"><time>21:14</time></span></p></div></div>
+              <div className="msg msg--me msg--single"><div className="bub"><p className="bub__text">Да!<span className="bub__meta"><time>21:15</time></span></p></div></div>
             </div>
           </div>
+          <div className="walls">
+            <button className={prefs.wall.kind === 'none' ? 'walls__item on' : 'walls__item'} onClick={() => setWall({ kind: 'none' })} aria-label="Стандартный фон">
+              <span className="walls__def" />
+              <small>Стандарт</small>
+            </button>
+            {WALLPAPERS.map((w) => (
+              <button
+                key={w.id}
+                className={prefs.wall.kind === 'preset' && prefs.wall.preset === w.id ? 'walls__item on' : 'walls__item'}
+                onClick={() => setWall({ kind: 'preset', preset: w.id })}
+                aria-label={w.label}
+              >
+                <span style={{ background: w.css }} />
+                <small>{w.label}</small>
+              </button>
+            ))}
+            <button className={prefs.wall.kind === 'custom' ? 'walls__item on' : 'walls__item'} onClick={() => wallInput.current?.click()} aria-label="Своё фото">
+              <span className="walls__add"><Icon name="image" size={22} /></span>
+              <small>Своё фото</small>
+            </button>
+            <input ref={wallInput} type="file" accept="image/*" hidden onChange={(e) => void pickWall(e.target.files?.[0])} />
+          </div>
+          <label className="range">
+            <span>Размытие <b>{prefs.wall.blur}</b></span>
+            <input type="range" min={0} max={24} value={prefs.wall.blur} onChange={(e) => setWall({ blur: Number(e.target.value) })} />
+          </label>
+          <label className="range">
+            <span>Затемнение <b>{prefs.wall.dim}%</b></span>
+            <input type="range" min={0} max={70} value={prefs.wall.dim} onChange={(e) => setWall({ dim: Number(e.target.value) })} />
+          </label>
+          <p className="settings__hint">Фон виден только на этом устройстве и только в области переписки.</p>
+        </Card>
+
+        <Card title="Цвета чата">
           <div className="group">
             <span className="group__label">Основной цвет</span>
             <Swatches<PaletteId>
               value={prefs.palette}
               onChange={(palette) => setPrefs({ palette })}
-              options={PALETTE_IDS.map((id) => ({ value: id, color: PALETTES[id].light, label: PALETTES[id].label }))}
+              options={PALETTE_IDS.map((id) => ({
+                value: id,
+                color: `linear-gradient(135deg, ${PALETTES[id].light}, ${PALETTES[id].light2})`,
+                label: PALETTES[id].label
+              }))}
             />
           </div>
           <div className="group">
@@ -129,7 +223,7 @@ export default function SettingsScreen({ shown, mine, email, onBack, onSaveProfi
           <Icon name="logout" size={18} />
           Выйти из аккаунта
         </button>
-        <p className="settings__ver">Duo 0.2</p>
+        <p className="settings__ver">Duo 0.3</p>
       </div>
     </div>
   );
