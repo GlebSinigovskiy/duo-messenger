@@ -10,6 +10,7 @@ import { useLove } from '../fx/useLove';
 import { usePresence } from '../../lib/usePresence';
 import { setPrefs, usePrefs } from '../../lib/prefs';
 import { supabase } from '../../lib/supabase';
+import { syncPushSubscription } from '../../lib/push';
 
 // Слои: 0 - чат, 1 - профиль собеседника, 2 - настройки.
 // Системная кнопка «Назад» на Android закрывает верхний слой, а не само приложение.
@@ -37,6 +38,11 @@ export default function Shell({ session }: { session: Session }) {
   }, []);
   const back = useCallback(() => history.back(), []);
 
+  // Если уведомления уже разрешены, тихо обновляем подписку этого устройства
+  useEffect(() => {
+    void syncPushSubscription(chat.me);
+  }, [chat.me]);
+
   useEffect(() => {
     const onPop = () => setLayer((l) => Math.max(0, l - 1));
     window.addEventListener('popstate', onPop);
@@ -45,14 +51,7 @@ export default function Shell({ session }: { session: Session }) {
 
   return (
     <div className="app">
-      <ChatScreen
-        chat={chat}
-        fx={fx}
-        avatarRef={avatarRef}
-        avatarHidden={profMounted}
-        onSendLove={love.send}
-        onOpenProfile={() => open(1)}
-      />
+      <ChatScreen chat={chat} avatarRef={avatarRef} avatarHidden={profMounted} onOpenProfile={() => open(1)} />
       {profMounted && (
         <ProfileScreen
           open={layer >= 1}
@@ -63,6 +62,7 @@ export default function Shell({ session }: { session: Session }) {
           loveKind={prefs.loveKind}
           onLoveKind={(loveKind) => setPrefs({ loveKind })}
           onSendLove={love.send}
+          convId={chat.convId}
           onBack={back}
           onOpenSettings={() => open(2)}
           onExited={() => setProfMounted(false)}
@@ -73,6 +73,8 @@ export default function Shell({ session }: { session: Session }) {
           shown={sett.shown}
           mine={chat.mine}
           email={session.user.email ?? ''}
+          userId={chat.me}
+          notify={chat.notify}
           onBack={back}
           onSaveProfile={chat.updateMyProfile}
           onSetAvatar={chat.setAvatar}

@@ -9,19 +9,23 @@ import { Card, Row, Segmented, Swatches, Switch } from '../../ui/controls';
 import Avatar from '../../ui/Avatar';
 import Wall from '../../ui/Wall';
 import Icon from '../../ui/Icon';
+import { disablePush, enablePush, pushState } from '../../lib/push';
+import type { PushState } from '../../lib/push';
 import './settings.css';
 
 type Props = {
   shown: boolean;
   mine: Profile | null;
   email: string;
+  userId: string;
+  notify: (t: string) => void;
   onBack: () => void;
   onSaveProfile: (patch: { display_name?: string; status?: string }) => Promise<boolean>;
   onSetAvatar: (blob: Blob) => Promise<boolean>;
   onSignOut: () => void;
 };
 
-export default function SettingsScreen({ shown, mine, email, onBack, onSaveProfile, onSetAvatar, onSignOut }: Props) {
+export default function SettingsScreen({ shown, mine, email, notify, onBack, onSaveProfile, onSetAvatar, onSignOut }: Props) {
   const prefs = usePrefs();
   const [name, setName] = useState(mine?.display_name ?? '');
   const [status, setStatus] = useState(mine?.status ?? '');
@@ -29,6 +33,8 @@ export default function SettingsScreen({ shown, mine, email, onBack, onSaveProfi
   const [saved, setSaved] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [localAvatar, setLocalAvatar] = useState<string | null>(null);
+  const [push, setPush] = useState<PushState | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
   const avatarInput = useRef<HTMLInputElement>(null);
   const wallInput = useRef<HTMLInputElement>(null);
 
@@ -40,6 +46,34 @@ export default function SettingsScreen({ shown, mine, email, onBack, onSaveProfi
   useEffect(() => () => {
     if (localAvatar) URL.revokeObjectURL(localAvatar);
   }, [localAvatar]);
+
+  useEffect(() => {
+    void pushState().then(setPush);
+  }, []);
+
+  const togglePush = async (on: boolean) => {
+    setPushBusy(true);
+    if (on) {
+      const r = await enablePush();
+      if (r === 'ok') notify('Уведомления включены');
+      else if (r === 'denied') notify('Разрешите уведомления в настройках браузера или сайта');
+      else notify('Не удалось включить уведомления');
+    } else {
+      await disablePush();
+      notify('Уведомления выключены');
+    }
+    setPush(await pushState());
+    setPushBusy(false);
+  };
+
+  const pushHint: Record<PushState, string> = {
+    on: 'Сообщения и любовь придут уведомлением, даже когда приложение закрыто.',
+    off: 'Включите, чтобы получать уведомления о новых сообщениях.',
+    denied: 'Уведомления запрещены. Разрешите их в настройках сайта в браузере и вернитесь сюда.',
+    unsupported: 'Этот браузер не поддерживает уведомления.',
+    nokey: 'Не задан ключ уведомлений при сборке приложения.',
+    'ios-install': 'На iPhone добавьте приложение на экран «Домой» («Поделиться» → «На экран Домой») и откройте его оттуда.'
+  };
 
   const dirty = name.trim() !== (mine?.display_name ?? '') || status.trim() !== (mine?.status ?? '');
 
@@ -154,6 +188,21 @@ export default function SettingsScreen({ shown, mine, email, onBack, onSaveProfi
           </Row>
         </Card>
 
+        <Card title="Уведомления">
+          <Row label="Push-уведомления">
+            {pushBusy ? (
+              <span className="mspin small" style={{ borderColor: 'var(--c-line)', borderTopColor: 'var(--accent)' }} />
+            ) : (
+              <Switch
+                label="Push-уведомления"
+                checked={push === 'on'}
+                onChange={(v) => void togglePush(v)}
+              />
+            )}
+          </Row>
+          {push && <p className="settings__hint">{pushHint[push]}</p>}
+        </Card>
+
         <Card title="Фон чата">
           <div className="wallprev">
             <Wall wall={prefs.wall} />
@@ -223,7 +272,7 @@ export default function SettingsScreen({ shown, mine, email, onBack, onSaveProfi
           <Icon name="logout" size={18} />
           Выйти из аккаунта
         </button>
-        <p className="settings__ver">Duo 0.3</p>
+        <p className="settings__ver">Two 0.4</p>
       </div>
     </div>
   );

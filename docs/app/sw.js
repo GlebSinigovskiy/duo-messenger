@@ -1,7 +1,9 @@
-// Service worker тестовой страницы: принимает push и показывает уведомление.
-// Намеренно ничего не кеширует, чтобы при тестах всегда грузились свежие файлы.
+// Service worker: принимает push и показывает уведомление.
+// Ничего не кеширует, чтобы приложение всегда загружалось свежим.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+
+const IOS = /iPhone|iPad|iPod/.test(self.navigator.userAgent);
 
 self.addEventListener('push', (event) => {
   let data = {};
@@ -10,13 +12,23 @@ self.addEventListener('push', (event) => {
   } catch (_) {
     data = { body: event.data ? event.data.text() : '' };
   }
-  // На iOS каждый push обязан показать уведомление, иначе подписку могут отозвать.
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Duo', {
-      body: data.body || '',
-      icon: './icon-192.png',
-      data: { url: data.url || './' }
-    })
+    (async () => {
+      // Если приложение открыто и на экране, отдельное уведомление не нужно.
+      // На iPhone так делать нельзя: каждый push обязан показать уведомление.
+      if (!IOS) {
+        const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        if (wins.some((c) => c.visibilityState === 'visible')) return;
+      }
+      await self.registration.showNotification(data.title || 'Two', {
+        body: data.body || '',
+        icon: './icon-192.png',
+        badge: './icon-192.png',
+        tag: data.tag || undefined,
+        renotify: !!data.tag,
+        data: { url: data.url || './' }
+      });
+    })()
   );
 });
 

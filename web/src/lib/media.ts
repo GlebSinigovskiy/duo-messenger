@@ -91,8 +91,8 @@ export async function processImage(file: Blob) {
   const d = await decode(file);
   try {
     const big = canvasFrom(d, 1600);
-    const small = canvasFrom(d, 480);
-    return { blob: await toBlob(big, 0.82), thumb: await toBlob(small, 0.7), width: big.width, height: big.height };
+    const small = canvasFrom(d, 720);
+    return { blob: await toBlob(big, 0.82), thumb: await toBlob(small, 0.76), width: big.width, height: big.height };
   } finally {
     d.close();
   }

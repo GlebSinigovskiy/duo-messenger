@@ -45,7 +45,7 @@ export default function LoginScreen() {
       <div className="login__hero" aria-hidden="true" />
 
       <div className="login__head">
-        <h1>Duo<i>.</i></h1>
+        <h1>Two<i>.</i></h1>
         <p>Только для двоих</p>
       </div>
 

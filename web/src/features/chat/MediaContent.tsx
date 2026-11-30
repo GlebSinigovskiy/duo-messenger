@@ -10,7 +10,7 @@ type Props = { msg: Msg; mine: boolean; meta: ReactNode; onOpen: (id: string) =>
 
 function ratioBox(w?: number, h?: number): number {
   if (!w || !h) return 1;
-  return Math.min(1.6, Math.max(0.62, w / h));
+  return Math.min(2, Math.max(0.5, w / h));
 }
 
 function Sending({ on }: { on: boolean }) {

@@ -9,23 +9,20 @@ import Viewer from './Viewer';
 import { snippet } from './Bubble';
 import Avatar from '../../ui/Avatar';
 import Wall from '../../ui/Wall';
-import LoveButton from '../fx/LoveButton';
-import type { FxHandle } from '../fx/FxLayer';
-import { setPrefs, usePrefs } from '../../lib/prefs';
+import PushPrompt from './PushPrompt';
+import { usePrefs } from '../../lib/prefs';
 import './chat.css';
 
 type Chat = ReturnType<typeof useChat>;
 
 type Props = {
   chat: Chat;
-  fx: RefObject<FxHandle | null>;
   avatarRef: RefObject<HTMLSpanElement | null>;
   avatarHidden: boolean;
-  onSendLove: (kind: import('../../lib/prefs').LoveKind, count: number) => void;
   onOpenProfile: () => void;
 };
 
-export default function ChatScreen({ chat, fx, avatarRef, avatarHidden, onSendLove, onOpenProfile }: Props) {
+export default function ChatScreen({ chat, avatarRef, avatarHidden, onOpenProfile }: Props) {
   const prefs = usePrefs();
   const [menu, setMenu] = useState<Msg | null>(null);
   const [reply, setReply] = useState<Msg | null>(null);
@@ -72,12 +69,10 @@ export default function ChatScreen({ chat, fx, avatarRef, avatarHidden, onSendLo
             <small className={chat.partnerOnline ? 'on' : ''}>{status}</small>
           </span>
         </button>
-        <LoveButton kind={prefs.loveKind} onKind={(loveKind) => setPrefs({ loveKind })} fx={fx} onSend={onSendLove} />
       </header>
 
-      {chat.loadError && <div className="chat__banner">{chat.loadError}</div>}
-
       <div className="chat__body">
+        {chat.loadError ? <div className="chat__banner">{chat.loadError}</div> : <PushPrompt notify={chat.notify} />}
         <MessageList
           messages={chat.messages}
           me={chat.me}

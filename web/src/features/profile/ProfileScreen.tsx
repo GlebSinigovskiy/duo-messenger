@@ -4,6 +4,7 @@ import type { Profile } from '../chat/types';
 import Avatar from '../../ui/Avatar';
 import Icon from '../../ui/Icon';
 import LoveButton from '../fx/LoveButton';
+import SharedMedia from './SharedMedia';
 import type { FxHandle } from '../fx/FxLayer';
 import { reducedMotion } from '../../lib/prefs';
 import type { LoveKind } from '../../lib/prefs';
@@ -18,6 +19,7 @@ type Props = {
   loveKind: LoveKind;
   onLoveKind: (k: LoveKind) => void;
   onSendLove: (k: LoveKind, count: number) => void;
+  convId: string | null;
   onBack: () => void;
   onOpenSettings: () => void;
   onExited: () => void;
@@ -117,13 +119,11 @@ export default function ProfileScreen(p: Props) {
         {status && <p className="profile__status">{status}</p>}
         <div className="profile__love">
           <LoveButton kind={p.loveKind} onKind={p.onLoveKind} fx={p.fx} onSend={p.onSendLove} size="lg" />
-          <small>Зажмите, чтобы отправить любовь</small>
         </div>
       </div>
 
       <div className="profile__sheet">
-        <h3>Общие медиа</h3>
-        <p className="profile__empty">Фото, видео, файлы и голосовые, которыми вы обменяетесь, появятся здесь.</p>
+        <SharedMedia convId={p.convId} />
       </div>
     </div>
   );
