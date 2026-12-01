@@ -64,7 +64,7 @@ self.addEventListener('push', (event) => {
         ...(silent ? {} : { vibrate: prefs.vibrate === false ? [] : [120, 60, 120] }),
         body: data.body || '',
         icon: new URL('icon-192.png', self.registration.scope).href,
-        badge: new URL('notification-badge.png?v=2', self.registration.scope).href,
+        badge: new URL('notification-badge.png?v=3', self.registration.scope).href,
         tag: data.tag || 'two-chat',
         renotify: true
       });
