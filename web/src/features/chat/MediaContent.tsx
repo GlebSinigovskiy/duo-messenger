@@ -164,6 +164,7 @@ function CircleMedia({ msg, meta }: Props) {
   const src = msg.local?.url ?? remote;
   const video = useRef<HTMLVideoElement>(null);
   const slot = useRef<HTMLDivElement>(null);
+  const progressRing = useRef<SVGCircleElement>(null);
   const [playing, setPlaying] = useState(false);
   const [outside, setOutside] = useState(false);
   const [duration, setDuration] = useState(0);
@@ -171,7 +172,6 @@ function CircleMedia({ msg, meta }: Props) {
   const [waiting, setWaiting] = useState(false);
   const [failed, setFailed] = useState(false);
   const total = duration || msg.media_meta.duration || 0;
-  const progress = total > 0 ? Math.min(1, position / total) : 0;
   const [opened, setOpened] = useState(false);
   const [dockLeft, setDockLeft] = useState(false);
   const [dockY, setDockY] = useState<number | null>(null);
@@ -179,6 +179,32 @@ function CircleMedia({ msg, meta }: Props) {
   const gesture = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const moved = useRef(false);
   const floating = opened && playing && outside;
+
+  useEffect(() => {
+    const element = video.current;
+    const ring = progressRing.current;
+    if (!opened || !element || !ring || total <= 0) return;
+
+    let frame = 0;
+    const paint = () => {
+      const progress = Math.min(1, Math.max(0, element.currentTime / total));
+      ring.setAttribute('stroke-dashoffset', String(1 - progress));
+    };
+    const animate = () => {
+      paint();
+      frame = requestAnimationFrame(animate);
+    };
+
+    paint();
+    if (playing) frame = requestAnimationFrame(animate);
+    element.addEventListener('seeking', paint);
+    element.addEventListener('seeked', paint);
+    return () => {
+      cancelAnimationFrame(frame);
+      element.removeEventListener('seeking', paint);
+      element.removeEventListener('seeked', paint);
+    };
+  }, [opened, playing, total]);
 
   useEffect(() => {
     const element = video.current;
@@ -300,7 +326,7 @@ function CircleMedia({ msg, meta }: Props) {
           </button>
           {opened && total > 0 && (
             <svg className="mcircle__ring" viewBox="0 0 100 100">
-              <circle className="mcircle__progress" cx="50" cy="50" r="46" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress} aria-hidden="true" />
+              <circle ref={progressRing} className="mcircle__progress" cx="50" cy="50" r="46" pathLength="1" strokeDasharray="1" strokeDashoffset="1" aria-hidden="true" />
               <circle
                 className="mcircle__seek"
                 cx="50" cy="50" r="46"
