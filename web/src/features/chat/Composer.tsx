@@ -27,7 +27,7 @@ type Props = {
   notify: (t: string) => void;
 };
 
-type RecUi = { type: 'voice' | 'circle'; phase: 'holding' | 'locked'; ms: number; level: number; dx: number; lock: number; cancelling: boolean };
+type RecUi = { type: 'voice' | 'circle'; phase: 'holding' | 'locked'; ms: number; level: number; dx: number; lock: number; cancelling: boolean; finished?: boolean };
 type Mode = 'voice' | 'circle';
 
 // Эффекты сообщений. Само сообщение остаётся обычным, эффект - дополнительная анимация у получателя.
@@ -64,7 +64,7 @@ export default function Composer(p: Props) {
   const emojiCaret = useRef<number | null>(null);
   const emojiTouchHandled = useRef(false);
   const [rec, setRec] = useState<RecUi | null>(null);
-  const [cam, setCam] = useState<{ stream: MediaStream; facing: 'user' | 'environment'; ready: boolean } | null>(null);
+  const [cam, setCam] = useState<Camera | null>(null);
   const [levels, setLevels] = useState<number[]>([]);
   const [dismissed, setDismissed] = useState('');
   const [effMenu, setEffMenu] = useState(false);
@@ -75,6 +75,7 @@ export default function Composer(p: Props) {
   const recRef = useRef<RecUi | null>(null);
   const voice = useRef<Rec | null>(null);
   const camera = useRef<Camera | null>(null);
+  const cameraRequest = useRef(0);
   const camRec = useRef<Rec | null>(null);
   const g = useRef({ x: 0, y: 0, timer: 0, started: false, held: false, locked: false, cancel: false, suppress: false });
   const inputs = {
@@ -85,11 +86,10 @@ export default function Composer(p: Props) {
   };
 
   const update = (fn: (r: RecUi) => RecUi) => {
-    setRec((r) => {
-      const next = r ? fn(r) : r;
-      recRef.current = next;
-      return next;
-    });
+    if (!recRef.current) return;
+    const next = fn(recRef.current);
+    recRef.current = next;
+    setRec(next);
   };
   const clearRec = () => {
     recRef.current = null;
@@ -142,6 +142,7 @@ export default function Composer(p: Props) {
 
   useEffect(
     () => () => {
+      cameraRequest.current++;
       voice.current?.cancel();
       camRec.current?.cancel();
       camera.current?.close();
@@ -225,10 +226,49 @@ export default function Composer(p: Props) {
   };
 
   const closeCamera = () => {
+    cameraRequest.current++;
     camera.current?.close();
     camera.current = null;
     camRec.current = null;
     setCam(null);
+  };
+
+  const acquireCamera = async (facing: Camera['facing']) => {
+    closeCamera();
+    const request = cameraRequest.current;
+    try {
+      const current = await openCamera(facing);
+      if (cameraRequest.current !== request) {
+        current.close();
+        return null;
+      }
+      camera.current = current;
+      setCam(current);
+      return current;
+    } catch (error) {
+      if (cameraRequest.current !== request) return null;
+      throw error;
+    }
+  };
+
+  const recordCircle = async (current: Camera) => {
+    const ctl = await current.record((ms) => {
+      if (camera.current === current) update((r) => ({ ...r, ms }));
+    }, MAX_CIRCLE);
+    if (camera.current !== current) {
+      void ctl.finished.catch(() => undefined);
+      ctl.cancel();
+      return;
+    }
+    camRec.current = ctl;
+    void ctl.finished.then(() => {
+      if (camRec.current === ctl) update((r) => ({ ...r, finished: true, phase: 'locked', cancelling: false }));
+    }, () => {
+      if (camRec.current !== ctl) return;
+      closeCamera();
+      clearRec();
+      p.notify('Запись кружка прервалась. Попробуйте ещё раз');
+    });
   };
 
   const beginHold = async () => {
@@ -249,12 +289,12 @@ export default function Composer(p: Props) {
           MAX_VOICE
         );
       } else {
-        const c = await openCamera('user');
-        camera.current = c;
-        setCam({ stream: c.stream, facing: c.facing, ready: false });
-        camRec.current = c.record((ms) => update((r) => ({ ...r, ms })), MAX_CIRCLE);
+        const c = await acquireCamera('user');
+        if (!c) return;
+        await recordCircle(c);
       }
     } catch (err) {
+      if (type === 'circle' && (err as { name?: string })?.name === 'AbortError') return;
       s.started = false;
       closeCamera();
       clearRec();
@@ -272,6 +312,7 @@ export default function Composer(p: Props) {
     const cur = recRef.current;
     if (!cur) return;
     const ctl = cur.type === 'voice' ? voice.current : camRec.current;
+    const activeCamera = camera.current;
     voice.current = null;
     camRec.current = null;
     clearRec();
@@ -285,8 +326,10 @@ export default function Composer(p: Props) {
       return;
     }
     try {
-      const res = await ctl.stop();
-      closeCamera();
+      const recording = ctl.stop();
+      if (activeCamera) setCam(null);
+      const res = await recording;
+      if (activeCamera && camera.current === activeCamera) closeCamera();
       if (res.duration < 0.9) {
         p.notify('Слишком короткая запись');
         return;
@@ -305,12 +348,12 @@ export default function Composer(p: Props) {
           kind: 'circle',
           blob: res.blob,
           thumb: info.poster,
-          meta: { duration: info.duration || res.duration, w: info.width, h: info.height, mime: baseMime(res.mime), size: res.blob.size },
+          meta: { duration: Math.min(MAX_CIRCLE / 1000, info.duration || res.duration), w: info.width, h: info.height, mime: baseMime(res.mime), size: res.blob.size },
           fileName: 'circle.' + extFor(res.mime)
         });
       }
     } catch {
-      closeCamera();
+      if (activeCamera && camera.current === activeCamera) closeCamera();
       p.notify('Не удалось сохранить запись');
     }
   };
@@ -358,6 +401,11 @@ export default function Composer(p: Props) {
       return;
     }
     if (s.locked) return;
+    if (recRef.current?.type === 'circle' && !camRec.current && !s.cancel) {
+      s.locked = true;
+      update((r) => ({ ...r, phase: 'locked' }));
+      return;
+    }
     void stopAndSend(!s.cancel);
   };
 
@@ -365,26 +413,25 @@ export default function Composer(p: Props) {
   const openCircleReady = async (facing: 'user' | 'environment' = 'user') => {
     setMenu(false);
     try {
-      camera.current?.close();
-      const c = await openCamera(facing);
-      camera.current = c;
-      setCam({ stream: c.stream, facing, ready: true });
+      await acquireCamera(facing);
     } catch (err) {
       closeCamera();
       p.notify(mediaErrorText(err));
     }
   };
 
-  const startReadyRecording = () => {
+  const startReadyRecording = async () => {
     const c = camera.current;
-    if (!c) return;
+    if (!c || recRef.current) return;
+    const next: RecUi = { type: 'circle', phase: 'locked', ms: 0, level: 0, dx: 0, lock: 1, cancelling: false };
+    recRef.current = next;
+    setRec(next);
     try {
-      camRec.current = c.record((ms) => update((r) => ({ ...r, ms })), MAX_CIRCLE);
-      const next: RecUi = { type: 'circle', phase: 'locked', ms: 0, level: 0, dx: 0, lock: 1, cancelling: false };
-      recRef.current = next;
-      setRec(next);
-      setCam((v) => (v ? { ...v, ready: false } : v));
+      await recordCircle(c);
     } catch (err) {
+      if (camera.current !== c) return;
+      closeCamera();
+      clearRec();
       p.notify(mediaErrorText(err));
     }
   };
@@ -405,14 +452,15 @@ export default function Composer(p: Props) {
     <div className="composer">
       {cam && (
         <CircleStage
-          stream={cam.stream}
+          preview={cam.preview}
           mirrored={cam.facing === 'user'}
-          phase={cam.ready ? 'ready' : rec?.phase ?? 'holding'}
+          phase={rec?.phase ?? 'ready'}
           ms={rec?.ms ?? 0}
           maxMs={MAX_CIRCLE}
           cancelling={!!rec?.cancelling}
+          finished={!!rec?.finished}
           onFlip={() => void openCircleReady(cam.facing === 'user' ? 'environment' : 'user')}
-          onRecord={startReadyRecording}
+          onRecord={() => void startReadyRecording()}
           onSend={() => void stopAndSend(true)}
           onCancel={() => {
             if (recRef.current) void stopAndSend(false);
@@ -598,7 +646,11 @@ export default function Composer(p: Props) {
             onPointerDown={onMicDown}
             onPointerMove={onMicMove}
             onPointerUp={onMicUp}
-            onPointerCancel={() => void stopAndSend(false)}
+            onPointerCancel={() => {
+              g.current.held = false;
+              window.clearTimeout(g.current.timer);
+              void stopAndSend(false);
+            }}
             onContextMenu={(e) => e.preventDefault()}
             style={rec?.phase === 'holding' ? { transform: `scale(1.35) translateY(${-rec.lock * 36}px)` } : undefined}
           >

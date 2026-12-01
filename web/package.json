@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fix-webm-duration/fix": "1.0.1",
     "@fontsource-variable/manrope": "^5.0.0",
     "@fontsource-variable/unbounded": "^5.0.0",
     "@sableclient/twemoji-font": "1.1.2",
