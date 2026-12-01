@@ -4,6 +4,7 @@ import type { Msg } from './types';
 import { downloadFile, fmtDur, fmtSize, useSignedUrl } from '../../lib/media';
 import { claimPlayback } from './playback';
 import { getSticker } from '../stickers/data';
+import StickerArt from '../stickers/StickerArt';
 import Icon from '../../ui/Icon';
 import './media.css';
 
@@ -243,7 +244,7 @@ function StickerMedia({ msg, meta }: Props) {
   const url = msg.local?.url ?? remote;
   return (
     <div className="msticker">
-      {url ? <img src={url} alt="" draggable={false} /> : <span className="msticker__ph" />}
+      {url && path ? <StickerArt url={url} path={path} /> : <span className="msticker__ph" />}
       <span className="mpill">{meta}</span>
     </div>
   );

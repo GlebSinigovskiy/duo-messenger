@@ -48,6 +48,11 @@ export default function ChatScreen({ chat, avatarRef, avatarHidden, onOpenProfil
 
   const partnerName = chat.partner?.display_name || 'Собеседник';
   const authorOf = (m: Msg) => (m.sender_id === chat.me ? 'Вы' : partnerName);
+  const answer = (m: Msg) => {
+    setReply(m);
+    setEditing(null);
+    setMenu(null);
+  };
 
   const gallery = chat.messages.filter(
     (m) => (m.type === 'image' || m.type === 'video') && !m.deleted_at && (m.media_path || m.local?.url)
@@ -103,6 +108,7 @@ export default function ChatScreen({ chat, avatarRef, avatarHidden, onOpenProfil
           loading={chat.loading}
           loadMore={chat.loadMore}
           onMenu={setMenu}
+          onReply={answer}
           onReact={chat.react}
           onRetry={chat.retry}
           onDiscard={chat.discard}
@@ -113,6 +119,7 @@ export default function ChatScreen({ chat, avatarRef, avatarHidden, onOpenProfil
 
       <div className="chat__dock" ref={dock}>
         <Composer
+          replyId={reply?.id ?? null}
           replyName={reply ? authorOf(reply) : null}
           replyText={reply ? snippet(reply) : null}
           editing={!!editing}
@@ -142,11 +149,7 @@ export default function ChatScreen({ chat, avatarRef, avatarHidden, onOpenProfil
           me={chat.me}
           onClose={() => setMenu(null)}
           onReact={(e) => void chat.react(menu.id, e)}
-          onReply={() => {
-            setReply(menu);
-            setEditing(null);
-            setMenu(null);
-          }}
+          onReply={() => answer(menu)}
           onCopy={() => {
             void copy(menu);
             setMenu(null);

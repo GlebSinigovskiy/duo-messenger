@@ -86,6 +86,9 @@ button:active > .mplay { transform: scale(0.9); }
 .mcircle .mpill { right: 50%; transform: translateX(50%); bottom: 14px; }
 
 .msticker { position: relative; display: block; width: min(170px, 46vw); aspect-ratio: 1; }
-.msticker img { width: 100%; height: 100%; object-fit: contain; display: block; animation: pop var(--dur-3) var(--spring); }
+.msticker .sticker-art { width: 100%; height: 100%; animation: pop var(--dur-3) var(--spring); }
+.sticker-art { display: block; }
+.sticker-art img, .sticker-art video, .sticker-art__canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+.sticker-art__canvas { display: grid; place-items: center; }
 .msticker__ph { display: block; width: 100%; height: 100%; border-radius: 24px; background: var(--c-surface-2); }
 .msticker .mpill { right: 4px; bottom: 4px; }

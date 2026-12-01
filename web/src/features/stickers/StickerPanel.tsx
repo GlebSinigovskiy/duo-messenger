@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSignedUrl } from '../../lib/media';
-import { addStickers, createPack, deletePack, deleteSticker, loadStickers } from './data';
+import { addStickers, createPack, deletePack, deleteSticker, importTelegramPack, loadStickers } from './data';
 import type { Sticker, StickerPack } from './data';
 import Icon from '../../ui/Icon';
+import StickerArt from './StickerArt';
 import './stickers.css';
 
 type Props = {
@@ -16,7 +17,7 @@ function StickerItem({ st, edit, onPick, onRemove }: { st: Sticker; edit: boolea
   const url = useSignedUrl('stickers', st.storage_path);
   return (
     <button className={edit ? 'stk__item edit' : 'stk__item'} onClick={() => (edit ? onRemove() : onPick(url))} aria-label="Стикер">
-      {url && <img src={url} alt="" draggable={false} />}
+      {url && <StickerArt url={url} path={st.storage_path} />}
       {edit && <span className="stk__x"><Icon name="close" size={14} /></span>}
     </button>
   );
@@ -27,6 +28,9 @@ export default function StickerPanel({ me, onPick, onClose, notify }: Props) {
   const [active, setActive] = useState<string | null>(null);
   const [edit, setEdit] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [link, setLink] = useState('');
+  const [importStatus, setImportStatus] = useState('');
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -71,6 +75,25 @@ export default function StickerPanel({ me, onPick, onClose, notify }: Props) {
     await reload();
   };
 
+  const importPack = async () => {
+    if (!link.trim() || busy) return;
+    setBusy(true);
+    setImportStatus('Загружаю набор…');
+    try {
+      const result = await importTelegramPack(me, link, (done, total) => setImportStatus(`Загружено ${done} из ${total}`));
+      await reload();
+      setActive(result.id);
+      setLink('');
+      setImporting(false);
+      setImportStatus('');
+      notify('Добавлено стикеров: ' + result.count);
+    } catch (error) {
+      setImportStatus(error instanceof Error ? error.message : 'Не удалось импортировать набор');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const removeSticker = async (st: Sticker) => {
     if (await deleteSticker(st)) await reload();
     else notify('Не удалось удалить стикер');
@@ -106,7 +129,8 @@ export default function StickerPanel({ me, onPick, onClose, notify }: Props) {
               {p.title}
             </button>
           ))}
-          <button className="new" onClick={() => setCreating(true)}><Icon name="plus" size={16} />Набор</button>
+          <button className="new" disabled={busy} onClick={() => { setCreating((value) => !value); setImporting(false); }}><Icon name="plus" size={16} />Набор</button>
+          <button className="new" disabled={busy} onClick={() => { setImporting((value) => !value); setCreating(false); }}><Icon name="plus" size={16} />Из Telegram</button>
         </div>
 
         {creating && (
@@ -116,10 +140,31 @@ export default function StickerPanel({ me, onPick, onClose, notify }: Props) {
           </div>
         )}
 
+        {importing && (
+          <>
+            <form className="stk__new" onSubmit={(event) => { event.preventDefault(); void importPack(); }}>
+              <input
+                value={link}
+                maxLength={180}
+                inputMode="url"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-label="Ссылка на набор стикеров Telegram"
+                placeholder="t.me/addstickers/…"
+                onChange={(event) => { setLink(event.target.value); setImportStatus(''); }}
+                disabled={busy}
+                autoFocus
+              />
+              <button className="btn" disabled={!link.trim() || busy}>Импорт</button>
+            </form>
+            {importStatus && <p className="stk__status" role="status">{importStatus}</p>}
+          </>
+        )}
+
         <div className="stk__grid">
           {data === null && <p className="stk__empty">Загрузка…</p>}
-          {data !== null && data.packs.length === 0 && !creating && (
-            <p className="stk__empty">Стикеров пока нет. Создайте набор и добавьте в него картинки: PNG, WebP или JPG.</p>
+          {data !== null && data.packs.length === 0 && !creating && !importing && (
+            <p className="stk__empty">Добавьте набор из Telegram или создайте свой из картинок.</p>
           )}
           {pack && items.length === 0 && <p className="stk__empty">В наборе пока пусто.</p>}
           {items.map((st) => (
@@ -130,7 +175,7 @@ export default function StickerPanel({ me, onPick, onClose, notify }: Props) {
         {pack && own && (
           <footer className="stk__foot">
             <button className="btn" onClick={() => file.current?.click()} disabled={busy}>{busy ? 'Загружаю…' : 'Добавить стикеры'}</button>
-            <button className="btn quiet" onClick={removePack}>{confirmDel ? 'Точно удалить набор?' : 'Удалить набор'}</button>
+            <button className="btn quiet" onClick={removePack} disabled={busy}>{confirmDel ? 'Точно удалить набор?' : 'Удалить набор'}</button>
             <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => void add(e.target.files)} />
           </footer>
         )}

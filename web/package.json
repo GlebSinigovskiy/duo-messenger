@@ -12,7 +12,9 @@
   "dependencies": {
     "@fontsource-variable/manrope": "^5.0.0",
     "@fontsource-variable/unbounded": "^5.0.0",
+    "@sableclient/twemoji-font": "1.1.2",
     "@supabase/supabase-js": "^2.50.0",
+    "lottie-web": "^5.13.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

@@ -1,4 +1,4 @@
-/* Экран чата: фон, поверх него список сообщений, шапка и нижняя панель из «стекла» */
+/* Экран чата: фон, список сообщений, шапка и нижняя панель */
 .chat { position: absolute; inset: 0; background: var(--c-bg); --hdr-h: calc(var(--safe-t) + 80px); --dock-h: 74px; }
 
 .chat__top {
@@ -27,10 +27,6 @@
   z-index: -1;
   pointer-events: none;
   background: linear-gradient(to bottom, color-mix(in srgb, var(--c-bg) 72%, transparent), transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
-  mask-image: linear-gradient(to bottom, #000 55%, transparent);
 }
 
 .chat__who {
@@ -41,9 +37,7 @@
   max-width: 100%;
   padding: 5px 22px 5px 5px;
   border-radius: 34px;
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: var(--c-surface);
   box-shadow: var(--glass-edge), 0 10px 28px rgba(0, 0, 0, 0.12);
   text-align: left;
   transition: transform var(--dur-2) var(--spring);

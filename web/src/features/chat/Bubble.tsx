@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import type { Msg } from './types';
 import { fmtTime } from '../../lib/format';
@@ -17,6 +17,7 @@ type Props = {
   replyAuthor: string;
   read: boolean;
   onMenu: (m: Msg) => void;
+  onReply: (m: Msg) => void;
   onReact: (id: string, emoji: string) => void;
   onRetry: (id: string) => void;
   onDiscard: (id: string) => void;
@@ -26,6 +27,7 @@ type Props = {
 };
 
 const EMOJI_ONLY = /^[\p{Extended_Pictographic}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}\s]+$/u;
+const REPLY_DISTANCE = 58;
 
 // Одно-три эмодзи без текста показываем крупно и без пузыря
 function isBigEmoji(body: string): boolean {
@@ -50,28 +52,45 @@ export default function Bubble(p: Props) {
   const mine = m.sender_id === p.me;
   const deleted = !!m.deleted_at;
   const timer = useRef<number | undefined>(undefined);
-  const origin = useRef<{ x: number; y: number } | null>(null);
+  const origin = useRef<{ id: number; x: number; y: number; swiping: boolean } | null>(null);
+  const [drag, setDrag] = useState(0);
+  const suppressClick = useRef(false);
+  const lastTap = useRef(0);
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const cancel = () => {
     window.clearTimeout(timer.current);
     origin.current = null;
+    setDrag(0);
   };
   const canMenu = !m.status;
 
   const onDown = (e: PointerEvent) => {
-    if (!canMenu || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    origin.current = { x: e.clientX, y: e.clientY };
+    if (e.isPrimary) suppressClick.current = false;
+    if (!canMenu || !e.isPrimary || e.button !== 0) return;
+    if (e.target instanceof Element && e.target.closest('.mwave, input, video[controls]')) return;
+    origin.current = { id: e.pointerId, x: e.clientX, y: e.clientY, swiping: false };
     timer.current = window.setTimeout(() => {
       origin.current = null;
+      lastTap.current = 0;
+      suppressClick.current = true;
       haptic(12);
       p.onMenu(m);
     }, 420);
   };
-  const lastTap = useRef(0);
   const onUp = (e: PointerEvent) => {
     const pending = origin.current;
+    if (!pending || pending.id !== e.pointerId) return;
     cancel();
-    if (!pending || !canMenu || deleted) return;
+    if (!canMenu || deleted) return;
+    if (pending.swiping) {
+      if (Math.abs(e.clientX - pending.x) >= REPLY_DISTANCE) {
+        haptic(12);
+        p.onReply(m);
+      }
+      return;
+    }
     const now = Date.now();
     if (now - lastTap.current < 320) {
       lastTap.current = 0;
@@ -80,7 +99,22 @@ export default function Bubble(p: Props) {
   };
   const onMove = (e: PointerEvent) => {
     const o = origin.current;
-    if (o && Math.hypot(e.clientX - o.x, e.clientY - o.y) > 10) cancel();
+    if (!o || o.id !== e.pointerId) return;
+    const dx = e.clientX - o.x;
+    const dy = e.clientY - o.y;
+    if (!o.swiping) {
+      if (Math.hypot(dx, dy) <= 10) return;
+      if (deleted || Math.abs(dx) < Math.abs(dy) * 1.3) {
+        cancel();
+        return;
+      }
+      window.clearTimeout(timer.current);
+      o.swiping = true;
+      lastTap.current = 0;
+      suppressClick.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    setDrag(Math.sign(dx) * Math.min(64, Math.abs(dx) * 0.72));
   };
 
   // реакции, сгруппированные по эмодзи
@@ -129,12 +163,26 @@ export default function Bubble(p: Props) {
       onPointerUp={onUp}
       onPointerLeave={cancel}
       onPointerCancel={cancel}
+      onLostPointerCapture={(e) => {
+        if (e.target === e.currentTarget) cancel();
+      }}
+      onClickCapture={(e) => {
+        if (e.detail && suppressClick.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          suppressClick.current = false;
+        }
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
-        if (canMenu) p.onMenu(m);
+        if (canMenu && !suppressClick.current) {
+          cancel();
+          p.onMenu(m);
+        }
       }}
     >
-      <div className="bub">
+      <div className={'bub' + (drag ? ' swiping' : '')} style={drag ? { translate: drag + 'px' } : undefined}>
+        {drag !== 0 && <span className={'bub__swipe' + (drag < 0 ? ' right' : '')} aria-hidden="true"><Icon name="reply" size={20} /></span>}
         {p.replyTo && !deleted && (
           <button
             className="bub__quote"

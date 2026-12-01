@@ -15,6 +15,7 @@ type Props = {
   loading: boolean;
   loadMore: () => Promise<void>;
   onMenu: (m: Msg) => void;
+  onReply: (m: Msg) => void;
   onReact: (id: string, emoji: string) => void;
   onRetry: (id: string) => void;
   onDiscard: (id: string) => void;
@@ -130,6 +131,7 @@ export default function MessageList(p: Props) {
         replyAuthor={target ? (target.sender_id === p.me ? 'Вы' : p.partner?.display_name || 'Собеседник') : ''}
         read={m.sender_id === p.me && !m.status && readTs >= t(m)}
         onMenu={p.onMenu}
+        onReply={p.onReply}
         onReact={p.onReact}
         onRetry={p.onRetry}
         onDiscard={p.onDiscard}

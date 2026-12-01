@@ -25,11 +25,12 @@
 .stk__new { display: flex; gap: 8px; margin-bottom: 12px; flex: none; }
 .stk__new input { flex: 1; min-width: 0; height: 48px; padding: 0 16px; border: 0; border-radius: 24px; outline: none; background: var(--c-surface-2); color: var(--c-text); font-size: 16px; }
 .stk__new .btn { width: auto; height: 48px; padding: 0 20px; }
+.stk__status { margin: 0 4px 12px; color: var(--c-dim); font-size: var(--t-sm); }
 .stk__grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-content: start; }
 .stk__empty { grid-column: 1 / -1; padding: 16px 4px; color: var(--c-dim); font-size: var(--t-sm); }
 .stk__item { position: relative; aspect-ratio: 1; border-radius: 18px; background: var(--c-surface); transition: transform var(--dur-2) var(--spring); }
 .stk__item:active { transform: scale(0.9); }
-.stk__item img { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; }
+.stk__item .sticker-art { position: absolute; inset: 6px; }
 .stk__item.edit { animation: wiggle 0.5s ease-in-out infinite; }
 @keyframes wiggle { 50% { transform: rotate(-2.5deg); } }
 .stk__x { position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--c-danger); color: #fff; }

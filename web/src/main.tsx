@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/manrope';
 import '@fontsource-variable/unbounded';
+import '@sableclient/twemoji-font';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/ui.css';
@@ -16,7 +17,7 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>
 );
 
-// Service worker нужен для push-уведомлений (подключим их на этапе 9)
+// Service worker показывает системные push-уведомления.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => { /* не критично для запуска */ });

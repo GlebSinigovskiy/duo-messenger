@@ -3,7 +3,10 @@
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
-const IOS = /iPhone|iPad|iPod/.test(self.navigator.userAgent);
+async function appWindows() {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  return windows.filter((client) => client.url.startsWith(self.registration.scope));
+}
 
 // Настройки звука и вибрации хранятся в IndexedDB (service worker не видит localStorage)
 function readNotifPrefs() {
@@ -12,12 +15,15 @@ function readNotifPrefs() {
       const r = indexedDB.open('duo', 1);
       r.onupgradeneeded = () => r.result.createObjectStore('kv');
       r.onsuccess = () => {
+        const db = r.result;
         try {
-          const q = r.result.transaction('kv').objectStore('kv').get('notif');
+          const q = db.transaction('kv').objectStore('kv').get('notif');
           q.onsuccess = () => resolve(q.result || {});
           q.onerror = () => resolve({});
         } catch (_) {
           resolve({});
+        } finally {
+          db.close();
         }
       };
       r.onerror = () => resolve({});
@@ -36,36 +42,33 @@ self.addEventListener('push', (event) => {
   }
   event.waitUntil(
     (async () => {
-      // Если приложение открыто и на экране, отдельное уведомление не нужно.
-      // На iPhone так делать нельзя: каждый push обязан показать уведомление.
-      if (!IOS) {
-        const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-        if (wins.some((c) => c.visibilityState === 'visible')) return;
-      }
-      const prefs = await readNotifPrefs();
+      const [prefs, windows] = await Promise.all([readNotifPrefs(), appWindows()]);
+      const visible = windows.filter((client) => client.visibilityState === 'visible');
+      const silent = prefs.sound === false || visible.length > 0;
       await self.registration.showNotification(data.title || 'Two', {
-        silent: prefs.sound === false,
-        vibrate: prefs.vibrate === false ? [] : [120, 60, 120],
+        silent,
+        ...(silent ? {} : { vibrate: prefs.vibrate === false ? [] : [120, 60, 120] }),
         body: data.body || '',
         icon: './icon-192.png',
-        badge: './icon-192.png',
+        badge: './notification-badge.png',
         tag: data.tag || undefined,
-        renotify: !!data.tag,
-        data: { url: data.url || './' }
+        renotify: !!data.tag
       });
+      for (const client of visible) client.postMessage({ type: 'two:push-shown' });
     })()
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = new URL((event.notification.data && event.notification.data.url) || './', self.registration.scope).href;
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-      for (const c of list) {
-        if ('focus' in c) return c.focus();
-      }
-      return self.clients.openWindow(target);
-    })
-  );
+  event.waitUntil((async () => {
+    const windows = await appWindows();
+    const client = windows.find((c) => c.visibilityState === 'visible') ?? windows[0];
+    if (client) {
+      await client.focus();
+      client.postMessage({ type: 'two:open-chat' });
+      return;
+    }
+    return self.clients.openWindow(self.registration.scope);
+  })());
 });

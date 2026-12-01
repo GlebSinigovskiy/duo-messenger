@@ -11,7 +11,7 @@ import { useMessageEffects } from '../fx/useMessageEffects';
 import { usePresence } from '../../lib/usePresence';
 import { setPrefs, usePrefs } from '../../lib/prefs';
 import { supabase } from '../../lib/supabase';
-import { syncPushSubscription } from '../../lib/push';
+import { dismissChatNotifications, syncPushSubscription } from '../../lib/push';
 
 // Слои: 0 - чат, 1 - профиль собеседника, 2 - настройки.
 // Системная кнопка «Назад» на Android закрывает верхний слой, а не само приложение.
@@ -57,10 +57,40 @@ export default function Shell({ session }: { session: Session }) {
   }, [chat.me]);
 
   useEffect(() => {
-    const onPop = () => setLayer((l) => Math.max(0, l - 1));
+    const onPop = (event: PopStateEvent) => {
+      const next = event.state?.duo ?? 0;
+      if (next >= 1) setProfMounted(true);
+      setLayer(next);
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
+
+  const viewingChat = layer === 0 && !!chat.convId && !chat.loading && !chat.loadError;
+
+  useEffect(() => {
+    const worker = navigator.serviceWorker;
+    if (!worker) return;
+    let active = true;
+    const isViewingChat = () => active && viewingChat && document.visibilityState === 'visible';
+    const clear = () => {
+      if (isViewingChat()) void dismissChatNotifications(isViewingChat);
+    };
+    const onWorkerMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'two:push-shown') clear();
+      if (event.data?.type === 'two:open-chat' && layer > 0) history.go(-layer);
+    };
+    clear();
+    worker.addEventListener('message', onWorkerMessage);
+    document.addEventListener('visibilitychange', clear);
+    window.addEventListener('focus', clear);
+    return () => {
+      active = false;
+      worker.removeEventListener('message', onWorkerMessage);
+      document.removeEventListener('visibilitychange', clear);
+      window.removeEventListener('focus', clear);
+    };
+  }, [layer, viewingChat]);
 
   return (
     <div className="app">

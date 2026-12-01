@@ -10,6 +10,12 @@ const PATHS: Record<string, ReactNode> = {
   ),
   send: <path d="M12 19V5M5 12l7-7 7 7" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  smile: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 13.5a4.5 4.5 0 0 0 8 0M9 9h.01M15 9h.01" />
+    </>
+  ),
   reply: (
     <>
       <path d="M9 14L4 9l5-5" />

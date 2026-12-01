@@ -1,4 +1,4 @@
-export type MessageType = 'text' | 'image' | 'video' | 'voice' | 'circle' | 'sticker';
+export type MessageType = 'text' | MediaKind | 'sticker';
 
 export type Reaction = { user_id: string; emoji: string };
 

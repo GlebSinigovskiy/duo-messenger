@@ -54,7 +54,7 @@
   width: 100%;
   min-height: 48px;
   max-height: 132px;
-  padding: 13px 18px;
+  padding: 13px 45px 13px 18px;
   border: 0;
   outline: none;
   resize: none;
@@ -65,6 +65,32 @@
 }
 .composer textarea::placeholder { color: var(--c-dim); }
 .composer__row.recording textarea { visibility: hidden; }
+.composer__emoji-toggle {
+  position: absolute;
+  right: 4px;
+  bottom: 5px;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  color: var(--c-dim);
+  touch-action: manipulation;
+}
+.composer__emoji-toggle[aria-expanded="true"] { color: var(--accent); }
+.composer__emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(38px, 1fr));
+  max-height: min(29svh, 178px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  margin-bottom: 8px;
+  border-radius: 20px;
+  background: var(--c-surface);
+  box-shadow: var(--glass-edge);
+  font-family: var(--f-emoji), sans-serif;
+}
+.composer__emoji-grid button { height: 38px; font-size: 23px; touch-action: manipulation; }
 
 .composer__act { position: relative; flex: none; width: 48px; height: 48px; }
 .composer__send, .composer__mic {

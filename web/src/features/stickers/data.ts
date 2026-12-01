@@ -1,3 +1,4 @@
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
 import { processSticker, removeFiles, uploadBlob } from '../../lib/media';
 
@@ -60,6 +61,75 @@ export async function addStickers(me: string, packId: string, files: File[]): Pr
     }
   }
   return ok;
+}
+
+type TelegramSticker = { id: string; emoji: string | null; ext: 'webp' | 'webm' | 'tgs' };
+type TelegramPack = { title: string; stickers: TelegramSticker[] };
+const stickerMime = { webp: 'image/webp', webm: 'video/webm', tgs: 'application/gzip' };
+
+async function telegramRequest<T>(body: { name: string; fileId?: string }): Promise<T> {
+  const { data, error } = await supabase.functions.invoke<T>('import-telegram-stickers', { body });
+  if (error instanceof FunctionsHttpError) {
+    const detail = await error.context.json().catch(() => null);
+    if (error.context.status === 404 && detail?.code === 'NOT_FOUND') {
+      throw new Error('Импорт Telegram ещё не развёрнут в Supabase');
+    }
+    throw new Error(typeof detail?.message === 'string' ? detail.message : 'Не удалось загрузить набор Telegram');
+  }
+  if (error || !data) throw new Error('Не удалось связаться с сервером импорта');
+  return data;
+}
+
+export async function importTelegramPack(me: string, link: string, progress: (done: number, total: number) => void) {
+  const name = /^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/addstickers\/([a-z][a-z0-9_]{0,63})\/?(?:[?#].*)?$/i.exec(link.trim())?.[1];
+  if (!name) throw new Error('Вставьте ссылку вида t.me/addstickers/НазваниеНабора');
+
+  const pack = await telegramRequest<TelegramPack>({ name });
+  const packId = crypto.randomUUID();
+  const rows = pack.stickers.map((sticker, index) => {
+    const id = crypto.randomUUID();
+    return {
+      id,
+      pack_id: packId,
+      storage_path: me + '/' + packId + '/' + id + '.' + sticker.ext,
+      emoji: sticker.emoji,
+      is_animated: sticker.ext !== 'webp',
+      sort_order: index,
+    };
+  });
+  if (!rows.length) throw new Error('В наборе Telegram нет стикеров');
+
+  let done = 0;
+  let savingPack = false;
+  const uploaded: string[] = [];
+  progress(done, rows.length);
+  try {
+    for (let start = 0; start < rows.length; start += 4) {
+      const batch = rows.slice(start, start + 4);
+      const results = await Promise.allSettled(batch.map(async (row) => {
+        const sticker = pack.stickers[row.sort_order];
+        const file = await telegramRequest<Blob>({ name, fileId: sticker.id });
+        if (!(file instanceof Blob) || !file.size) throw new Error('Сервер не вернул файл стикера');
+        await uploadBlob('stickers', row.storage_path, file.slice(0, file.size, stickerMime[sticker.ext]));
+        uploaded.push(row.storage_path);
+        progress(++done, rows.length);
+      }));
+      const failure = results.find((result) => result.status === 'rejected');
+      if (failure) throw failure.reason;
+    }
+    savingPack = true;
+    const { error: packError } = await supabase.from('sticker_packs').insert({
+      id: packId, owner_id: me, title: pack.title.trim().slice(0, 60) || name,
+    });
+    if (packError) throw new Error('Не удалось сохранить набор');
+    const { error } = await supabase.from('stickers').insert(rows);
+    if (error) throw new Error('Не удалось сохранить стикеры');
+    return { id: packId, count: rows.length };
+  } catch (error) {
+    if (savingPack) await supabase.from('sticker_packs').delete().eq('id', packId);
+    if (uploaded.length) await supabase.storage.from('stickers').remove(uploaded);
+    throw error;
+  }
 }
 
 export async function deleteSticker(st: Sticker): Promise<boolean> {

@@ -13,6 +13,7 @@ import type { Camera, Rec } from '../../lib/recorders';
 import './composer.css';
 
 type Props = {
+  replyId: string | null;
   replyName: string | null;
   replyText: string | null;
   editing: boolean;
@@ -48,11 +49,20 @@ function suggestEffect(t: string): string | null {
 
 const MAX_VOICE = 300000;
 const MAX_CIRCLE = 60000;
+const QUICK_EMOJI = (
+  '😀 😄 😅 😂 🤣 🥹 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😚 😋 😜 🤪 🤭 🫣 🤔 😏 😎 ' +
+  '😐 🥺 😢 😭 😤 😳 😴 🥱 🤗 🫶 ❤️ 🩷 💕 💓 💖 💘 💗 💞 💝 💔 ❤️‍🔥 ' +
+  '🤍 🖤 💙 💜 🤎 💚 💛 🧡 💋 🫂 👍 👋 🙌 👏 ✌️ ✨ 🎉 🔥 ⭐ 🌙 🌞 ' +
+  '🌸 🌷 🌹 🥀 🍓 🍒 🍫 ☕ 🐱 🐶 🐻 🐼 🐰 🦊 🦋 🎀 💌 🫠'
+).split(' ');
 
 export default function Composer(p: Props) {
   const [text, setText] = useState('');
   const [mode, setMode] = useState<Mode>(() => (localStorage.getItem('duo:micmode') === 'circle' ? 'circle' : 'voice'));
   const [menu, setMenu] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const emojiCaret = useRef<number | null>(null);
+  const emojiTouchHandled = useRef(false);
   const [rec, setRec] = useState<RecUi | null>(null);
   const [cam, setCam] = useState<{ stream: MediaStream; facing: 'user' | 'environment'; ready: boolean } | null>(null);
   const [levels, setLevels] = useState<number[]>([]);
@@ -95,15 +105,40 @@ export default function Composer(p: Props) {
   }, [p.editing, p.editText]);
 
   useEffect(() => {
-    if (p.replyName) ta.current?.focus();
-  }, [p.replyName]);
+    if (p.replyId) ta.current?.focus();
+  }, [p.replyId]);
 
   useEffect(() => {
     const el = ta.current;
     if (!el) return;
+    if (emojiCaret.current !== null) {
+      el.setSelectionRange(emojiCaret.current, emojiCaret.current);
+      emojiCaret.current = null;
+    }
     el.style.height = 'auto';
     el.style.height = Math.min(el.scrollHeight, 132) + 'px';
   }, [text]);
+
+  function insertEmoji(emoji: string) {
+    const input = ta.current;
+    if (!input) return;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    const next = text.slice(0, start) + emoji + text.slice(end);
+    const caret = start + emoji.length;
+    if (next === text) input.setSelectionRange(caret, caret);
+    else {
+      emojiCaret.current = caret;
+      setText(next);
+    }
+    p.onTyping();
+  }
+
+  function toggleEmoji() {
+    setEmojiOpen((open) => !open);
+    setMenu(false);
+    setEffMenu(false);
+  }
 
   useEffect(
     () => () => {
@@ -121,6 +156,7 @@ export default function Composer(p: Props) {
 
   const submit = (effect: string | null = null) => {
     if (!can) return;
+    setEmojiOpen(false);
     if (p.editing) p.onSaveEdit(text);
     else p.onSend(text, effect);
     setText('');
@@ -442,11 +478,21 @@ export default function Composer(p: Props) {
         </>
       )}
 
+      {emojiOpen && !recording && (
+        <div className="composer__emoji-grid" id="composer-emoji" role="group" aria-label="Эмодзи">
+          {QUICK_EMOJI.map((emoji) => (
+            <button key={emoji} type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => insertEmoji(emoji)}>
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className={recording ? 'composer__row recording' : 'composer__row'}>
         <button
           className={menu ? 'composer__plus open' : 'composer__plus'}
           aria-label="Вложения"
-          onClick={() => setMenu((v) => !v)}
+          onClick={() => { setMenu((v) => !v); setEmojiOpen(false); }}
           disabled={recording}
         >
           <Icon name="plus" size={24} />
@@ -466,6 +512,29 @@ export default function Composer(p: Props) {
             }}
             onKeyDown={onKey}
           />
+          {!recording && (
+            <button
+              type="button"
+              className="composer__emoji-toggle"
+              aria-label="Эмодзи"
+              aria-expanded={emojiOpen}
+              aria-controls={emojiOpen ? 'composer-emoji' : undefined}
+              onPointerDown={() => { emojiTouchHandled.current = false; }}
+              onPointerUp={(event) => {
+                if (event.pointerType !== 'touch' || !event.isPrimary) return;
+                const bounds = event.currentTarget.getBoundingClientRect();
+                if (event.clientX < bounds.left || event.clientX > bounds.right ||
+                  event.clientY < bounds.top || event.clientY > bounds.bottom) return;
+                emojiTouchHandled.current = true;
+                toggleEmoji();
+              }}
+              onClick={(event) => {
+                if (!emojiTouchHandled.current || event.detail === 0) toggleEmoji();
+              }}
+            >
+              <Icon name="smile" size={21} />
+            </button>
+          )}
           {rec && (
             <div className={rec.cancelling ? 'recbar cancelling' : 'recbar'}>
               {rec.phase === 'locked' && (

@@ -202,6 +202,11 @@ export default function SettingsScreen({ shown, mine, email, notify, onBack, onS
             )}
           </Row>
           {push && <p className="settings__hint">{pushHint[push]}</p>}
+          {/Android/.test(navigator.userAgent) && push === 'on' && (
+            <p className="settings__hint">
+              Для браслета включите уведомления Two в Mi Fitness. Если телефон показывает их от имени Chrome, выберите Chrome.
+            </p>
+          )}
         </Card>
 
         <Card title="Звуки и вибрация">

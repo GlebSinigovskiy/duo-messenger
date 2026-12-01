@@ -5,8 +5,9 @@
    из настроек приложения (src/lib/prefs.ts).
    ===================================================================== */
 :root {
-  --f-ui: "Manrope Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --f-display: "Unbounded Variable", "Manrope Variable", system-ui, sans-serif;
+  --f-emoji: "Apple Color Emoji", "Twemoji", "Segoe UI Emoji", "Noto Color Emoji";
+  --f-ui: "Manrope Variable", var(--f-emoji), system-ui, sans-serif;
+  --f-display: "Unbounded Variable", var(--f-ui);
 
   --t-xs: 11px;
   --t-sm: 13px;
