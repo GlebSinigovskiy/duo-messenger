@@ -26,12 +26,12 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: var(--c-surface-2);
+  background: #272a30;
   font-size: 25px;
   transition: transform var(--dur-1) var(--ease);
 }
 .menu__emojis button:active { transform: scale(1.15); }
-.menu__emojis button.on { box-shadow: inset 0 0 0 2.5px var(--accent); }
+.menu__emojis button.on { background: #383c45; box-shadow: inset 0 0 0 2px #8a92a1; }
 .menu__list { border-radius: var(--r-lg); background: var(--c-surface); overflow: hidden; }
 .menu__list button {
   width: 100%;
