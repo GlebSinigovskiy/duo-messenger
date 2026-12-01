@@ -158,7 +158,7 @@ function VoiceMedia({ msg, meta }: Props) {
   );
 }
 
-function CircleMedia({ msg, mine, meta }: Props) {
+function CircleMedia({ msg, meta }: Props) {
   const thumb = useThumb(msg);
   const remote = useSignedUrl('chat-media', msg.local?.url ? null : msg.media_path);
   const src = msg.local?.url ?? remote;
@@ -172,13 +172,31 @@ function CircleMedia({ msg, mine, meta }: Props) {
   const [failed, setFailed] = useState(false);
   const total = duration || msg.media_meta.duration || 0;
   const progress = total > 0 ? Math.min(1, position / total) : 0;
-  const floating = playing && outside;
+  const [opened, setOpened] = useState(false);
+  const [dockLeft, setDockLeft] = useState(false);
+  const [dockY, setDockY] = useState<number | null>(null);
+  const [dragX, setDragX] = useState<number | null>(null);
+  const gesture = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const moved = useRef(false);
+  const floating = opened && playing && outside;
+
+  useEffect(() => {
+    const element = video.current;
+    if (!element || opened || !src) return;
+    element.muted = true;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) void element.play().catch(() => undefined);
+      else element.pause();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [opened, src]);
 
   useEffect(() => {
     const anchor = slot.current;
     const list = anchor?.closest('.list');
     const chat = list?.closest('.chat');
-    if (!playing || !anchor || !list || !chat) return;
+    if (!opened || !playing || !anchor || !list || !chat) return;
 
     const header = chat.querySelector('.chat__top');
     const dock = chat.querySelector('.chat__dock');
@@ -198,7 +216,7 @@ function CircleMedia({ msg, mine, meta }: Props) {
     if (dock) resize.observe(dock);
     observe();
     return () => { observer?.disconnect(); resize.disconnect(); };
-  }, [playing]);
+  }, [playing, opened]);
 
   const updateDuration = (v: HTMLVideoElement) => {
     setDuration(Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0);
@@ -207,7 +225,8 @@ function CircleMedia({ msg, mine, meta }: Props) {
   const toggle = async () => {
     const v = video.current;
     if (!v || !src) return;
-    if (v.paused) {
+    if (!opened || v.paused) {
+      if (!opened) { v.currentTime = 0; setPosition(0); setOpened(true); v.loop = false; }
       if (v.error) {
         setFailed(false);
         v.load();
@@ -233,27 +252,53 @@ function CircleMedia({ msg, mine, meta }: Props) {
     <div className="mround">
       <div className="mcircle__slot" ref={slot}>
         {floating && thumb && <img src={thumb} alt="" draggable={false} />}
-        <div className={floating ? 'mcircle floating' : 'mcircle'} onPointerDown={(e) => e.stopPropagation()}>
-          <button className="mcircle__toggle" onClick={toggle} aria-label={playing ? 'Пауза видеосообщения' : 'Воспроизвести видеосообщение'} disabled={!src}>
+        <div className={floating ? 'mcircle floating' : 'mcircle'} style={floating ? {
+            left: dragX ?? (dockLeft ? 14 : undefined), right: dragX !== null || dockLeft ? 'auto' : undefined,
+            top: dockY === null ? undefined : `clamp(var(--hdr-h), ${dockY}px, calc(var(--app-h) - var(--dock-h) - clamp(92px, 28vw, 128px)))`
+          } : undefined}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            moved.current = false;
+            if (!floating || !e.isPrimary) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            gesture.current = { x: e.clientX, y: e.clientY, left: rect.left, top: rect.top };
+          }}
+          onPointerMove={(e) => {
+            const start = gesture.current;
+            if (!floating || !start || !e.isPrimary) return;
+            const dx = e.clientX - start.x, dy = e.clientY - start.y;
+            if (!moved.current && Math.hypot(dx, dy) < 6) return;
+            moved.current = true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setDragX(Math.max(0, Math.min(window.innerWidth - e.currentTarget.offsetWidth, start.left + dx)));
+            setDockY(start.top + dy);
+            setDockLeft(start.left + dx + e.currentTarget.offsetWidth / 2 < window.innerWidth / 2);
+          }}
+          onPointerUp={() => { gesture.current = null; setDragX(null); }}
+          onPointerCancel={() => { gesture.current = null; setDragX(null); }}
+          onClickCapture={(e) => { if (moved.current && e.detail) { e.stopPropagation(); moved.current = false; } }}>
+          <button className="mcircle__toggle" onClick={toggle} aria-label={opened && playing ? 'Пауза видеосообщения' : 'Воспроизвести видеосообщение'} disabled={!src}>
             <video
               ref={video}
               src={src ?? undefined}
               poster={thumb ?? undefined}
+              muted={!opened}
+              loop={!opened}
               playsInline
               preload="metadata"
               onLoadedMetadata={(e) => updateDuration(e.currentTarget)}
               onDurationChange={(e) => updateDuration(e.currentTarget)}
-              onTimeUpdate={(e) => setPosition(e.currentTarget.currentTime)}
+              onTimeUpdate={(e) => { if (opened) setPosition(e.currentTarget.currentTime); }}
               onPlay={() => setPlaying(true)}
               onPlaying={() => setWaiting(false)}
               onWaiting={(e) => setWaiting(!e.currentTarget.paused)}
               onCanPlay={() => setWaiting(false)}
               onPause={() => { setPlaying(false); setOutside(false); setWaiting(false); }}
-              onEnded={(e) => { setPlaying(false); setPosition(0); e.currentTarget.currentTime = 0; }}
+              onEnded={(e) => { setOpened(false); setPlaying(false); setPosition(0); e.currentTarget.currentTime = 0; }}
               onError={() => { setPlaying(false); setWaiting(false); setFailed(true); }}
             />
           </button>
-          {playing && total > 0 && (
+          {opened && total > 0 && (
             <svg className="mcircle__ring" viewBox="0 0 100 100">
               <circle className="mcircle__progress" cx="50" cy="50" r="46" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress} aria-hidden="true" />
               <circle
@@ -291,8 +336,8 @@ function CircleMedia({ msg, mine, meta }: Props) {
         </div>
       </div>
       <div className="mround__info">
-        {total > 0 && <span className="mround__duration">{fmtDur(total)}</span>}
-        <span className={mine ? 'mround__meta own' : 'mround__meta'}>{meta}</span>
+        {total > 0 && <span className="mround__duration">{fmtDur(opened ? Math.ceil(Math.max(0, total - position)) : total)}</span>}
+        <span className="mround__meta">{meta}</span>
       </div>
     </div>
   );
