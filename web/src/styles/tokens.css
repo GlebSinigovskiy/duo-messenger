@@ -38,6 +38,10 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
 
+  /* «жидкое стекло»: полупрозрачные поверхности с размытием того, что лежит под ними */
+  --glass-blur: blur(22px) saturate(1.7);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px var(--c-line);
+
   --accent: #ff2998;
   --accent-2: #ff6a5c;
   --grad: linear-gradient(135deg, #ff2998, #ff6a5c);
@@ -58,6 +62,7 @@
   --c-dim: #7b736d;
   --c-line: rgba(23, 23, 23, 0.09);
   --c-overlay: rgba(23, 23, 23, 0.42);
+  --glass: color-mix(in srgb, #ffffff 58%, transparent);
 }
 
 /* Тёмная тема: отдельные поверхности, а не инверсия светлой */
@@ -71,4 +76,5 @@
   --c-dim: #9a948f;
   --c-line: rgba(255, 255, 255, 0.1);
   --c-overlay: rgba(0, 0, 0, 0.62);
+  --glass: color-mix(in srgb, #2a2a30 58%, transparent);
 }

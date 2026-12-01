@@ -5,6 +5,28 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
 const IOS = /iPhone|iPad|iPod/.test(self.navigator.userAgent);
 
+// Настройки звука и вибрации хранятся в IndexedDB (service worker не видит localStorage)
+function readNotifPrefs() {
+  return new Promise((resolve) => {
+    try {
+      const r = indexedDB.open('duo', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => {
+        try {
+          const q = r.result.transaction('kv').objectStore('kv').get('notif');
+          q.onsuccess = () => resolve(q.result || {});
+          q.onerror = () => resolve({});
+        } catch (_) {
+          resolve({});
+        }
+      };
+      r.onerror = () => resolve({});
+    } catch (_) {
+      resolve({});
+    }
+  });
+}
+
 self.addEventListener('push', (event) => {
   let data = {};
   try {
@@ -20,7 +42,10 @@ self.addEventListener('push', (event) => {
         const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
         if (wins.some((c) => c.visibilityState === 'visible')) return;
       }
+      const prefs = await readNotifPrefs();
       await self.registration.showNotification(data.title || 'Two', {
+        silent: prefs.sound === false,
+        vibrate: prefs.vibrate === false ? [] : [120, 60, 120],
         body: data.body || '',
         icon: './icon-192.png',
         badge: './icon-192.png',

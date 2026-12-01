@@ -3,6 +3,7 @@ import type { PointerEvent } from 'react';
 import type { Msg } from './types';
 import { fmtTime } from '../../lib/format';
 import Icon from '../../ui/Icon';
+import { haptic } from '../../lib/haptics';
 import MediaContent from './MediaContent';
 import './bubble.css';
 
@@ -21,6 +22,7 @@ type Props = {
   onDiscard: (id: string) => void;
   onJump: (id: string) => void;
   onOpenMedia: (id: string) => void;
+  onHeart: (id: string, x: number, y: number) => void;
 };
 
 const EMOJI_ONLY = /^[\p{Extended_Pictographic}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}\s]+$/u;
@@ -61,9 +63,20 @@ export default function Bubble(p: Props) {
     origin.current = { x: e.clientX, y: e.clientY };
     timer.current = window.setTimeout(() => {
       origin.current = null;
-      navigator.vibrate?.(12);
+      haptic(12);
       p.onMenu(m);
     }, 420);
+  };
+  const lastTap = useRef(0);
+  const onUp = (e: PointerEvent) => {
+    const pending = origin.current;
+    cancel();
+    if (!pending || !canMenu || deleted) return;
+    const now = Date.now();
+    if (now - lastTap.current < 320) {
+      lastTap.current = 0;
+      p.onHeart(m.id, e.clientX, e.clientY);
+    } else lastTap.current = now;
   };
   const onMove = (e: PointerEvent) => {
     const o = origin.current;
@@ -81,7 +94,7 @@ export default function Bubble(p: Props) {
   }
 
   const big = !deleted && m.type === 'text' && !!m.body && !p.replyTo && isBigEmoji(m.body);
-  const isMedia = !deleted && m.type !== 'text' && m.type !== 'sticker';
+  const isMedia = !deleted && m.type !== 'text';
 
   const meta = (
     <span className="bub__meta">
@@ -113,7 +126,7 @@ export default function Bubble(p: Props) {
       data-mid={m.id}
       onPointerDown={onDown}
       onPointerMove={onMove}
-      onPointerUp={cancel}
+      onPointerUp={onUp}
       onPointerLeave={cancel}
       onPointerCancel={cancel}
       onContextMenu={(e) => {

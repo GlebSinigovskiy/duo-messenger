@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { Msg } from './types';
 import { downloadFile, fmtDur, fmtSize, useSignedUrl } from '../../lib/media';
 import { claimPlayback } from './playback';
+import { getSticker } from '../stickers/data';
 import Icon from '../../ui/Icon';
 import './media.css';
 
@@ -225,6 +226,29 @@ function CircleMedia({ msg, meta }: Props) {
   );
 }
 
+function StickerMedia({ msg, meta }: Props) {
+  const [path, setPath] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (!msg.sticker_id) {
+      setPath(null);
+      return;
+    }
+    void getSticker(msg.sticker_id).then((s) => alive && setPath(s?.storage_path ?? null));
+    return () => {
+      alive = false;
+    };
+  }, [msg.sticker_id]);
+  const remote = useSignedUrl('stickers', msg.local?.url ? null : path);
+  const url = msg.local?.url ?? remote;
+  return (
+    <div className="msticker">
+      {url ? <img src={url} alt="" draggable={false} /> : <span className="msticker__ph" />}
+      <span className="mpill">{meta}</span>
+    </div>
+  );
+}
+
 export default function MediaContent(p: Props) {
   switch (p.msg.type) {
     case 'image': return <ImageMedia {...p} />;
@@ -232,6 +256,7 @@ export default function MediaContent(p: Props) {
     case 'file': return <FileMedia {...p} />;
     case 'voice': return <VoiceMedia {...p} />;
     case 'circle': return <CircleMedia {...p} />;
+    case 'sticker': return <StickerMedia {...p} />;
     default: return null;
   }
 }

@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
 import type { MediaJobInput, MediaKind, Msg, Profile, Reaction } from './types';
 import { baseMime, extFor, removeFiles, uploadBlob } from '../../lib/media';
+import { sfx } from '../../lib/sfx';
 
 const PAGE = 50;
 const SELECT = '*, message_reactions(user_id, emoji)';
@@ -96,6 +97,9 @@ export function useChat(session: Session) {
   const [loadError, setLoadError] = useState('');
   const [toast, setToast] = useState('');
   const [visibleTick, setVisibleTick] = useState(0);
+  const [partnerTyping, setPartnerTyping] = useState(false);
+  const typingTimer = useRef(0);
+  const lastTyping = useRef(0);
 
   const outbox = useRef<OutItem[]>(readJson<OutItem[]>(OUTBOX_KEY, []));
   const jobs = useRef(new Map<string, MediaJobInput & { replyTo: string | null }>());
@@ -250,6 +254,7 @@ export function useChat(session: Session) {
       outbox.current.push(item);
       saveOutbox();
       setMessages((prev) => mergeMsgs(prev, [outToMsg(item)]));
+      sfx.send();
       void flush();
     },
     [convId, me, flush]
@@ -427,10 +432,66 @@ export function useChat(session: Session) {
         }
       };
       setMessages((prev) => mergeMsgs(prev, [msg]));
+      sfx.send();
       void runJob(id);
     },
     [me, runJob]
   );
+
+  const sendSticker = useCallback(
+    async (stickerId: string, replyTo: string | null, localUrl?: string | null) => {
+      const cid = convIdRef.current;
+      if (!cid) return;
+      const id = crypto.randomUUID();
+      const msg: Msg = {
+        id,
+        conversation_id: cid,
+        sender_id: me,
+        client_id: id,
+        type: 'sticker',
+        body: null,
+        media_path: null,
+        media_meta: {},
+        sticker_id: stickerId,
+        reply_to: replyTo,
+        created_at: new Date().toISOString(),
+        edited_at: null,
+        deleted_at: null,
+        effect: null,
+        reactions: [],
+        status: 'sending',
+        local: localUrl ? { url: localUrl } : undefined
+      };
+      setMessages((prev) => mergeMsgs(prev, [msg]));
+      sfx.send();
+      const res = await supabase
+        .from('messages')
+        .insert({ id, client_id: id, conversation_id: cid, sender_id: me, type: 'sticker', sticker_id: stickerId, reply_to: replyTo })
+        .select(SELECT)
+        .single();
+      if (res.error && res.error.code !== '23505') {
+        setMessages((prev) => prev.filter((m) => m.id !== id));
+        notify('Не удалось отправить стикер');
+        return;
+      }
+      if (res.data) {
+        const saved = fromRow(res.data as Row);
+        setMessages((prev) => {
+          const old = prev.find((m) => m.id === id);
+          return mergeMsgs(prev, [{ ...saved, local: old?.local }]);
+        });
+      }
+    },
+    [me, notify]
+  );
+
+  // Сообщаем собеседнику «печатает…» (не чаще раза в 2,5 секунды)
+  const typing = useCallback(() => {
+    const now = Date.now();
+    if (now - lastTyping.current < 2500) return;
+    lastTyping.current = now;
+    void channelRef.current?.send({ type: 'broadcast', event: 'typing', payload: {} });
+  }, []);
 
   const setAvatar = useCallback(
     async (blob: Blob) => {
@@ -490,6 +551,10 @@ export function useChat(session: Session) {
         (payload) => {
           if (payload.eventType === 'DELETE') return;
           const row = payload.new as Omit<Msg, 'reactions' | 'status'>;
+          if (payload.eventType === 'INSERT' && row.sender_id !== me) {
+            setPartnerTyping(false);
+            if (document.visibilityState === 'visible') sfx.receive();
+          }
           setMessages((prev) => {
             const existing = prev.find((m) => m.id === row.id);
             return mergeMsgs(prev, [{ ...row, reactions: existing?.reactions ?? [], local: existing?.local }]);
@@ -517,6 +582,11 @@ export function useChat(session: Session) {
         const row = payload.new as Profile;
         if (row.id === me) setMine((p) => (p ? { ...p, ...row } : p));
         else setPartner((p) => (p ? { ...p, ...row } : p));
+      })
+      .on('broadcast', { event: 'typing' }, () => {
+        setPartnerTyping(true);
+        window.clearTimeout(typingTimer.current);
+        typingTimer.current = window.setTimeout(() => setPartnerTyping(false), 3200);
       })
       .on('presence', { event: 'sync' }, () => {
         const pid = partnerId.current;
@@ -614,6 +684,9 @@ export function useChat(session: Session) {
     toast,
     send,
     sendMedia,
+    sendSticker,
+    typing,
+    partnerTyping,
     setAvatar,
     retry,
     discard,

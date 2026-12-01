@@ -184,7 +184,7 @@
 @keyframes toast { from { opacity: 0; transform: translate(-50%, 10px); } }
 
 /* ---------- Дополнения v0.3 ---------- */
-.avatar { overflow: hidden; }
+.avatar { overflow: visible; }
 .avatar__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; animation: fade var(--dur-3); }
 .avatar__dot { z-index: 1; overflow: visible; }
 

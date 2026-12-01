@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import Icon from '../../ui/Icon';
+import { haptic } from '../../lib/haptics';
 import type { IconName } from '../../ui/Icon';
 import CircleStage from './CircleStage';
+import { FxIcon } from '../fx/FxLayer';
+import type { FxKind } from '../fx/FxLayer';
 import type { MediaJobInput } from './types';
 import { MAX_UPLOAD, baseMime, extFor, fmtDur, processImage, videoInfo } from '../../lib/media';
 import { mediaErrorText, openCamera, startVoice } from '../../lib/recorders';
@@ -14,7 +17,9 @@ type Props = {
   replyText: string | null;
   editing: boolean;
   editText: string | null;
-  onSend: (text: string) => void;
+  onSend: (text: string, effect?: string | null) => void;
+  onTyping: () => void;
+  onOpenStickers: () => void;
   onSaveEdit: (text: string) => void;
   onCancelContext: () => void;
   onSendMedia: (job: MediaJobInput) => void;
@@ -23,6 +28,23 @@ type Props = {
 
 type RecUi = { type: 'voice' | 'circle'; phase: 'holding' | 'locked'; ms: number; level: number; dx: number; lock: number; cancelling: boolean };
 type Mode = 'voice' | 'circle';
+
+// Эффекты сообщений. Само сообщение остаётся обычным, эффект - дополнительная анимация у получателя.
+const EFFECTS: { id: string; label: string; kind: FxKind }[] = [
+  { id: 'heart', label: 'Сердечки', kind: 'heart' },
+  { id: 'kiss', label: 'Поцелуи', kind: 'kiss' },
+  { id: 'sparkles', label: 'Блёстки', kind: 'sparkle' },
+  { id: 'confetti', label: 'Конфетти', kind: 'confetti' }
+];
+
+// Приложение лишь предлагает эффект, а отправляет его только после нажатия
+function suggestEffect(t: string): string | null {
+  if (/люблю|любим|обожаю|скучаю|❤|💕|😍|🥰|i love you/i.test(t)) return 'heart';
+  if (/целую|чмок|поцел|😘|kiss/i.test(t)) return 'kiss';
+  if (/поздравля|с днём рождения|с днем рождения|ура+(?![а-яё])|congrat|🎉/i.test(t)) return 'confetti';
+  if (/красив|прекрасн|волшебн|✨/i.test(t)) return 'sparkles';
+  return null;
+}
 
 const MAX_VOICE = 300000;
 const MAX_CIRCLE = 60000;
@@ -34,6 +56,9 @@ export default function Composer(p: Props) {
   const [rec, setRec] = useState<RecUi | null>(null);
   const [cam, setCam] = useState<{ stream: MediaStream; facing: 'user' | 'environment'; ready: boolean } | null>(null);
   const [levels, setLevels] = useState<number[]>([]);
+  const [dismissed, setDismissed] = useState('');
+  const [effMenu, setEffMenu] = useState(false);
+  const sendHold = useRef({ timer: 0, long: false });
 
   const ta = useRef<HTMLTextAreaElement>(null);
   const coarse = useRef(window.matchMedia('(pointer: coarse)').matches);
@@ -90,12 +115,16 @@ export default function Composer(p: Props) {
   );
 
   const can = text.trim().length > 0;
+  const recording = !!rec;
 
-  const submit = () => {
+  const suggestion = !p.editing && !recording && text.trim().length >= 3 && text !== dismissed ? suggestEffect(text) : null;
+
+  const submit = (effect: string | null = null) => {
     if (!can) return;
     if (p.editing) p.onSaveEdit(text);
-    else p.onSend(text);
+    else p.onSend(text, effect);
     setText('');
+    setEffMenu(false);
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -156,7 +185,7 @@ export default function Composer(p: Props) {
     const next: Mode = mode === 'voice' ? 'circle' : 'voice';
     setMode(next);
     localStorage.setItem('duo:micmode', next);
-    navigator.vibrate?.(10);
+    haptic(10);
   };
 
   const closeCamera = () => {
@@ -275,7 +304,7 @@ export default function Composer(p: Props) {
     if (dy < -80) {
       s.locked = true;
       s.cancel = false;
-      navigator.vibrate?.(15);
+      haptic(15);
       update((r) => ({ ...r, phase: 'locked', dx: 0, lock: 1, cancelling: false }));
     }
   };
@@ -326,9 +355,9 @@ export default function Composer(p: Props) {
 
   const ctx = p.editing ? 'Изменение сообщения' : p.replyName;
   const ctxText = p.editing ? p.editText : p.replyText;
-  const recording = !!rec;
 
   const attach: { icon: IconName; label: string; run: () => void }[] = [
+    { icon: 'sticker', label: 'Стикеры', run: () => { setMenu(false); p.onOpenStickers(); } },
     { icon: 'image', label: 'Фото из галереи', run: () => inputs.gallery.current?.click() },
     { icon: 'camera', label: 'Сделать фото', run: () => inputs.shot.current?.click() },
     { icon: 'video', label: 'Видео из галереи', run: () => inputs.video.current?.click() },
@@ -389,6 +418,30 @@ export default function Composer(p: Props) {
         </>
       )}
 
+      {suggestion && (
+        <div className="fxchip" role="status">
+          <FxIcon kind={EFFECTS.find((e) => e.id === suggestion)!.kind} />
+          <span>Добавить эффект «{EFFECTS.find((e) => e.id === suggestion)!.label}»?</span>
+          <button className="go" onClick={() => submit(suggestion)}>Отправить</button>
+          <button onClick={() => setDismissed(text)} aria-label="Не нужно"><Icon name="close" size={16} /></button>
+        </div>
+      )}
+
+      {effMenu && (
+        <>
+          <div className="composer__backdrop" onPointerDown={() => setEffMenu(false)} />
+          <div className="effmenu" role="menu">
+            {EFFECTS.map((e) => (
+              <button key={e.id} role="menuitem" onClick={() => submit(e.id)}>
+                <FxIcon kind={e.kind} />
+                {e.label}
+              </button>
+            ))}
+            <button role="menuitem" className="plain" onClick={() => submit(null)}>Без эффекта</button>
+          </div>
+        </>
+      )}
+
       <div className={recording ? 'composer__row recording' : 'composer__row'}>
         <button
           className={menu ? 'composer__plus open' : 'composer__plus'}
@@ -407,7 +460,10 @@ export default function Composer(p: Props) {
             placeholder="Сообщение…"
             enterKeyHint="send"
             autoCapitalize="sentences"
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              if (e.target.value) p.onTyping();
+            }}
             onKeyDown={onKey}
           />
           {rec && (
@@ -442,8 +498,27 @@ export default function Composer(p: Props) {
             className={can ? 'composer__send in' : 'composer__send'}
             aria-label={p.editing ? 'Сохранить' : 'Отправить'}
             tabIndex={can ? 0 : -1}
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={submit}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              if (p.editing) return;
+              sendHold.current.long = false;
+              window.clearTimeout(sendHold.current.timer);
+              sendHold.current.timer = window.setTimeout(() => {
+                sendHold.current.long = true;
+                setEffMenu(true);
+                haptic(12);
+              }, 450);
+            }}
+            onPointerUp={() => window.clearTimeout(sendHold.current.timer)}
+            onPointerLeave={() => window.clearTimeout(sendHold.current.timer)}
+            onContextMenu={(e) => e.preventDefault()}
+            onClick={() => {
+              if (sendHold.current.long) {
+                sendHold.current.long = false;
+                return;
+              }
+              submit();
+            }}
           >
             <Icon name={p.editing ? 'check' : 'send'} size={22} />
           </button>

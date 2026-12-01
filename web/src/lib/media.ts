@@ -107,6 +107,20 @@ export async function processSquare(file: Blob, side: number, q = 0.85): Promise
   }
 }
 
+// Стикер: до 512 px, с прозрачностью (WebP, а если браузер не умеет, то PNG)
+export async function processSticker(file: Blob): Promise<{ blob: Blob; ext: string }> {
+  const d = await decode(file);
+  try {
+    const c = canvasFrom(d, 512);
+    const webp = await new Promise<Blob | null>((resolve) => c.toBlob((b) => resolve(b), 'image/webp', 0.92));
+    if (webp && webp.type === 'image/webp') return { blob: webp, ext: 'webp' };
+    const png = await new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('png'))), 'image/png'));
+    return { blob: png, ext: 'png' };
+  } finally {
+    d.close();
+  }
+}
+
 export async function processWallpaper(file: Blob): Promise<Blob> {
   const d = await decode(file);
   try {
@@ -180,6 +194,10 @@ export function signedUrl(bucket: string, path: string, ttl = 3600): Promise<str
   })().finally(() => inflight.delete(key));
   inflight.set(key, p);
   return p;
+}
+
+export function clearSignedUrls(): void {
+  cache.clear();
 }
 
 export function useSignedUrl(bucket: string, path: string | null | undefined): string | null {

@@ -1,7 +1,5 @@
 .composer {
   position: relative;
-  z-index: 1;
-  flex: none;
   padding: 6px calc(var(--safe-r) + 12px) calc(var(--safe-b) + 10px) calc(var(--safe-l) + 12px);
 }
 .composer__ctx {
@@ -11,8 +9,10 @@
   margin: 0 0 8px;
   padding: 8px 8px 8px 14px;
   border-radius: 20px;
-  background: var(--c-surface);
-  box-shadow: inset 0 0 0 1px var(--c-line);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge);
   animation: up var(--dur-3) var(--ease);
 }
 .composer__bar { align-self: stretch; width: 3px; border-radius: 2px; background: var(--grad); }
@@ -30,8 +30,10 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: var(--c-surface);
-  box-shadow: inset 0 0 0 1px var(--c-line);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), 0 8px 22px rgba(0, 0, 0, 0.1);
   transition: transform var(--dur-3) var(--spring), background-color var(--dur-2), color var(--dur-2);
 }
 .composer__plus.open { transform: rotate(135deg); background: var(--grad); color: var(--on-accent); box-shadow: none; }
@@ -42,8 +44,10 @@
   flex: 1;
   min-width: 0;
   border-radius: 24px;
-  background: var(--c-surface);
-  box-shadow: inset 0 0 0 1px var(--c-line);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), 0 8px 22px rgba(0, 0, 0, 0.1);
 }
 .composer textarea {
   display: block;
@@ -118,8 +122,10 @@
   min-width: 250px;
   padding: 8px;
   border-radius: 28px;
-  background: var(--c-surface);
-  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.22), inset 0 0 0 1px var(--c-line);
+  background: color-mix(in srgb, var(--c-surface) 78%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.22), var(--glass-edge);
   transform-origin: 24px 100%;
   animation: attachin var(--dur-3) var(--spring);
 }
@@ -139,3 +145,44 @@
 .attach button:active { background: var(--c-surface-2); }
 @keyframes attachitem { from { opacity: 0; transform: translateX(-10px); } }
 .attach__ico { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 14px; background: var(--grad); color: var(--on-accent); }
+
+/* Предложение эффекта и ручной выбор (долгое нажатие на «отправить») */
+.fxchip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 7px 8px 7px 12px;
+  border-radius: 22px;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge);
+  font-size: 13px;
+  font-weight: 700;
+  animation: up var(--dur-3) var(--spring);
+}
+.fxchip .fxicon { width: 24px; height: 24px; flex: none; }
+.fxchip > span:not(.fxicon) { flex: 1; min-width: 0; }
+.fxchip button { padding: 8px 12px; border-radius: 16px; background: var(--c-surface-2); font-weight: 800; }
+.fxchip button.go { background: var(--grad); color: var(--on-accent); }
+.fxchip button:last-child:not(.go) { padding: 8px; display: grid; place-items: center; color: var(--c-dim); }
+.effmenu {
+  position: absolute;
+  right: calc(var(--safe-r) + 12px);
+  bottom: calc(var(--safe-b) + 70px);
+  z-index: 2;
+  min-width: 210px;
+  padding: 8px;
+  border-radius: 26px;
+  background: color-mix(in srgb, var(--c-surface) 80%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.22), var(--glass-edge);
+  transform-origin: 100% 100%;
+  animation: attachin var(--dur-3) var(--spring);
+}
+.effmenu button { display: flex; align-items: center; gap: 12px; width: 100%; height: 48px; padding: 0 14px; border-radius: 18px; font-weight: 700; text-align: left; }
+.effmenu button:active { background: var(--c-surface-2); }
+.effmenu .fxicon { width: 26px; height: 26px; }
+.effmenu button.plain { color: var(--c-dim); }

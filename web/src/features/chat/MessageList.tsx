@@ -19,6 +19,7 @@ type Props = {
   onRetry: (id: string) => void;
   onDiscard: (id: string) => void;
   onOpenMedia: (id: string) => void;
+  onHeart: (id: string, x: number, y: number) => void;
 };
 
 const GROUP_MS = 5 * 60 * 1000;
@@ -67,6 +68,7 @@ export default function MessageList(p: Props) {
       if (stick.current) el.scrollTop = el.scrollHeight;
     });
     ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild); // высота поля ввода меняет отступ списка
     return () => ro.disconnect();
   }, []);
 
@@ -133,6 +135,7 @@ export default function MessageList(p: Props) {
         onDiscard={p.onDiscard}
         onJump={jump}
         onOpenMedia={p.onOpenMedia}
+        onHeart={p.onHeart}
       />
     );
   });

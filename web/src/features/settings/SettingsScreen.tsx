@@ -8,6 +8,7 @@ import { processSquare, processWallpaper } from '../../lib/media';
 import { Card, Row, Segmented, Swatches, Switch } from '../../ui/controls';
 import Avatar from '../../ui/Avatar';
 import Wall from '../../ui/Wall';
+import StorageCard from './StorageCard';
 import Icon from '../../ui/Icon';
 import { disablePush, enablePush, pushState } from '../../lib/push';
 import type { PushState } from '../../lib/push';
@@ -203,6 +204,22 @@ export default function SettingsScreen({ shown, mine, email, notify, onBack, onS
           {push && <p className="settings__hint">{pushHint[push]}</p>}
         </Card>
 
+        <Card title="Звуки и вибрация">
+          <Row label="Звуки в приложении">
+            <Switch label="Звуки в приложении" checked={prefs.sounds} onChange={(sounds) => setPrefs({ sounds })} />
+          </Row>
+          <Row label="Вибрация в приложении">
+            <Switch label="Вибрация в приложении" checked={prefs.haptics} onChange={(haptics) => setPrefs({ haptics })} />
+          </Row>
+          <Row label="Звук уведомлений">
+            <Switch label="Звук уведомлений" checked={prefs.notifSound} onChange={(notifSound) => setPrefs({ notifSound })} />
+          </Row>
+          <Row label="Вибрация уведомлений">
+            <Switch label="Вибрация уведомлений" checked={prefs.notifVibrate} onChange={(notifVibrate) => setPrefs({ notifVibrate })} />
+          </Row>
+          <p className="settings__hint">На iPhone звук и вибрация уведомлений задаются в настройках iOS. Здесь настройки хранятся на этом устройстве.</p>
+        </Card>
+
         <Card title="Фон чата">
           <div className="wallprev">
             <Wall wall={prefs.wall} />
@@ -268,11 +285,13 @@ export default function SettingsScreen({ shown, mine, email, notify, onBack, onS
           <p className="settings__hint">Цвета хранятся на этом устройстве.</p>
         </Card>
 
+        <StorageCard notify={notify} />
+
         <button className="btn quiet" onClick={onSignOut}>
           <Icon name="logout" size={18} />
           Выйти из аккаунта
         </button>
-        <p className="settings__ver">Two 0.4</p>
+        <p className="settings__ver">Two 0.5</p>
       </div>
     </div>
   );

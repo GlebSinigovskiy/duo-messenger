@@ -24,8 +24,8 @@ export default function MessageMenu(p: Props) {
   const [confirm, setConfirm] = useState(false);
 
   return (
-    <div className="menu" onClick={p.onClose}>
-      <div className="menu__sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Действия с сообщением">
+    <div className="menu" onPointerDown={p.onClose}>
+      <div className="menu__sheet" onPointerDown={(e) => e.stopPropagation()} role="dialog" aria-label="Действия с сообщением">
         {!deleted && (
           <div className="menu__emojis">
             {EMOJIS.map((e) => (

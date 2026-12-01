@@ -10,8 +10,10 @@
   gap: 12px;
   padding: 10px 12px 10px 16px;
   border-radius: 22px;
-  background: var(--c-surface);
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.16), inset 0 0 0 1px var(--c-line);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.16), var(--glass-edge);
   font-size: 13px;
   font-weight: 600;
   animation: up var(--dur-3) var(--spring);

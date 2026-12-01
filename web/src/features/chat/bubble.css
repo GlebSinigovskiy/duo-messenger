@@ -126,3 +126,6 @@
 .msg--t-voice .bub__meta, .msg--t-file .bub__meta { float: none; margin: 0; }
 .msg--media .bub__quote { width: calc(100% - 16px); }
 .msg--t-image .bub__quote, .msg--t-video .bub__quote, .msg--t-circle .bub__quote { margin: 6px 8px; }
+
+.msg--t-sticker .bub { background: none !important; box-shadow: none !important; padding: 0; overflow: visible; }
+.msg--t-sticker .bub__quote { margin: 0 0 4px; }

@@ -70,3 +70,13 @@
 .walls__item small { font-size: 11px; font-weight: 700; color: var(--c-dim); }
 .walls__def { background: radial-gradient(70% 60% at 100% 0%, color-mix(in srgb, var(--accent) 38%, transparent), transparent 70%), var(--c-bg); }
 .walls__add { display: grid !important; place-items: center; background: var(--c-surface-2); color: var(--c-dim); }
+
+.stor__total { display: flex; align-items: baseline; gap: 8px; margin-bottom: 14px; }
+.stor__total b { font-family: var(--f-display); font-size: 30px; letter-spacing: -0.02em; }
+.stor__total span { color: var(--c-dim); font-size: 13px; font-weight: 600; }
+.stor { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.stor__row { display: grid; grid-template-columns: 112px 1fr auto; align-items: center; gap: 10px; font-size: 13px; }
+.stor__label { font-weight: 700; }
+.stor__bar { height: 8px; border-radius: 4px; background: var(--c-surface-2); overflow: hidden; }
+.stor__bar i { display: block; height: 100%; border-radius: 4px; background: var(--grad); transition: width var(--dur-3) var(--ease); }
+.stor__val { color: var(--c-dim); font-weight: 600; text-align: right; }

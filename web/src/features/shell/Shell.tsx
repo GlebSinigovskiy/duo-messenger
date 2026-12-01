@@ -7,6 +7,7 @@ import SettingsScreen from '../settings/SettingsScreen';
 import FxLayer from '../fx/FxLayer';
 import type { FxHandle } from '../fx/FxLayer';
 import { useLove } from '../fx/useLove';
+import { useMessageEffects } from '../fx/useMessageEffects';
 import { usePresence } from '../../lib/usePresence';
 import { setPrefs, usePrefs } from '../../lib/prefs';
 import { supabase } from '../../lib/supabase';
@@ -31,6 +32,18 @@ export default function Shell({ session }: { session: Session }) {
     notify: chat.notify
   });
 
+  useMessageEffects(chat.messages, chat.me, fx);
+
+  // Двойное касание по сообщению: ставим сердечко и запускаем небольшой салют
+  const onHeart = useCallback(
+    (id: string, x: number, y: number) => {
+      const m = chat.messages.find((v) => v.id === id);
+      if (m && !m.reactions.some((r) => r.user_id === chat.me && r.emoji === '❤️')) void chat.react(id, '❤️');
+      fx.current?.burstAt('heart', x, y, 9);
+    },
+    [chat]
+  );
+
   const open = useCallback((to: 1 | 2) => {
     history.pushState({ duo: to }, '');
     if (to === 1) setProfMounted(true);
@@ -51,7 +64,7 @@ export default function Shell({ session }: { session: Session }) {
 
   return (
     <div className="app">
-      <ChatScreen chat={chat} avatarRef={avatarRef} avatarHidden={profMounted} onOpenProfile={() => open(1)} />
+      <ChatScreen chat={chat} avatarRef={avatarRef} avatarHidden={profMounted} onOpenProfile={() => open(1)} onHeart={onHeart} />
       {profMounted && (
         <ProfileScreen
           open={layer >= 1}

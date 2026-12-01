@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { readableOn } from './color';
+import { idbSet } from './idb';
 
 export type ThemePref = 'system' | 'light' | 'dark';
 export type PaletteId = 'pink' | 'blue' | 'purple' | 'yellow' | 'black';
@@ -13,6 +14,10 @@ export type Prefs = {
   motion: 'full' | 'reduced';
   loveKind: LoveKind;
   wall: Wall;
+  sounds: boolean;
+  haptics: boolean;
+  notifSound: boolean;
+  notifVibrate: boolean;
 };
 
 // Каждый цвет - пара для градиента, отдельно для светлой и тёмной темы
@@ -42,6 +47,10 @@ const DEFAULTS: Prefs = {
   themBubble: 'neutral',
   motion: 'full',
   loveKind: 'heart',
+  sounds: true,
+  haptics: true,
+  notifSound: true,
+  notifVibrate: true,
   wall: { kind: 'none', preset: 'aurora', blur: 0, dim: 0, ver: 0 }
 };
 
@@ -118,6 +127,11 @@ function apply(animate: boolean) {
   if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
 }
 
+// Настройки уведомлений читает service worker (он не видит localStorage), поэтому кладём их в IndexedDB
+function syncNotifPrefs() {
+  void idbSet('notif', { sound: state.notifSound, vibrate: state.notifVibrate }).catch(() => undefined);
+}
+
 export function setPrefs(patch: Partial<Prefs>) {
   const animate =
     (patch.theme !== undefined && patch.theme !== state.theme) ||
@@ -129,6 +143,7 @@ export function setPrefs(patch: Partial<Prefs>) {
     /* память переполнена: настройки действуют до перезапуска */
   }
   apply(animate);
+  if (patch.notifSound !== undefined || patch.notifVibrate !== undefined) syncNotifPrefs();
   emit();
 }
 
@@ -138,6 +153,7 @@ export function setWall(patch: Partial<Wall>) {
 
 export function initPrefs() {
   apply(false);
+  syncNotifPrefs();
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (state.theme === 'system') {
       apply(true);

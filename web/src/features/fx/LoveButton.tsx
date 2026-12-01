@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { FxIcon } from './FxLayer';
+import { haptic } from '../../lib/haptics';
 import type { FxHandle, FxKind } from './FxLayer';
 import type { LoveKind } from '../../lib/prefs';
 
@@ -61,7 +62,7 @@ export default function LoveButton({ kind, onKind, fx, onSend, size = 'md' }: Pr
         s.count++;
         setCount(s.count);
         emit();
-        if (s.count % 4 === 0) navigator.vibrate?.(8);
+        if (s.count % 4 === 0) haptic(8);
       }, 90);
     }, 220);
   };
@@ -78,7 +79,7 @@ export default function LoveButton({ kind, onKind, fx, onSend, size = 'md' }: Pr
 
   return (
     <div className={size === 'lg' ? 'love love--lg' : 'love'}>
-      {picker && <div className="love__backdrop" onClick={() => setPicker(false)} />}
+      {picker && <div className="love__backdrop" onPointerDown={() => setPicker(false)} />}
       <button
         ref={ref}
         className={holding ? 'love__btn hold' : 'love__btn'}

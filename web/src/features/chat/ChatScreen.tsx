@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { useChat } from './useChat';
 import type { Msg, MediaJobInput } from './types';
@@ -6,10 +6,11 @@ import MessageList from './MessageList';
 import MessageMenu from './MessageMenu';
 import Composer from './Composer';
 import Viewer from './Viewer';
+import PushPrompt from './PushPrompt';
 import { snippet } from './Bubble';
 import Avatar from '../../ui/Avatar';
 import Wall from '../../ui/Wall';
-import PushPrompt from './PushPrompt';
+import StickerPanel from '../stickers/StickerPanel';
 import { usePrefs } from '../../lib/prefs';
 import './chat.css';
 
@@ -20,18 +21,33 @@ type Props = {
   avatarRef: RefObject<HTMLSpanElement | null>;
   avatarHidden: boolean;
   onOpenProfile: () => void;
+  onHeart: (id: string, x: number, y: number) => void;
 };
 
-export default function ChatScreen({ chat, avatarRef, avatarHidden, onOpenProfile }: Props) {
+export default function ChatScreen({ chat, avatarRef, avatarHidden, onOpenProfile, onHeart }: Props) {
   const prefs = usePrefs();
+  const root = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<Msg | null>(null);
   const [reply, setReply] = useState<Msg | null>(null);
   const [editing, setEditing] = useState<Msg | null>(null);
   const [viewer, setViewer] = useState<number | null>(null);
+  const [stickers, setStickers] = useState(false);
+
+  // Высота нижней панели нужна списку: сообщения проходят под ней, а последнее не прячется
+  useLayoutEffect(() => {
+    const d = dock.current;
+    const r = root.current;
+    if (!d || !r) return;
+    const set = () => r.style.setProperty('--dock-h', d.offsetHeight + 'px');
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(d);
+    return () => ro.disconnect();
+  }, []);
 
   const partnerName = chat.partner?.display_name || 'Собеседник';
   const authorOf = (m: Msg) => (m.sender_id === chat.me ? 'Вы' : partnerName);
-  const status = chat.partnerOnline ? 'в сети' : 'не в сети';
 
   const gallery = chat.messages.filter(
     (m) => (m.type === 'image' || m.type === 'video') && !m.deleted_at && (m.media_path || m.local?.url)
@@ -57,8 +73,9 @@ export default function ChatScreen({ chat, avatarRef, avatarHidden, onOpenProfil
   };
 
   return (
-    <div className="chat">
+    <div className="chat" ref={root}>
       <Wall wall={prefs.wall} />
+
       <header className="chat__top">
         <button className="chat__who" onClick={onOpenProfile} aria-label={'Профиль: ' + partnerName}>
           <span ref={avatarRef} className={avatarHidden ? 'chat__avatar hidden' : 'chat__avatar'}>
@@ -66,7 +83,11 @@ export default function ChatScreen({ chat, avatarRef, avatarHidden, onOpenProfil
           </span>
           <span className="chat__names">
             <b>{partnerName}</b>
-            <small className={chat.partnerOnline ? 'on' : ''}>{status}</small>
+            {chat.partnerTyping ? (
+              <small className="typing">печатает<i /><i /><i /></small>
+            ) : (
+              <small>{chat.partnerOnline ? 'в сети' : 'не в сети'}</small>
+            )}
           </span>
         </button>
       </header>
@@ -86,29 +107,34 @@ export default function ChatScreen({ chat, avatarRef, avatarHidden, onOpenProfil
           onRetry={chat.retry}
           onDiscard={chat.discard}
           onOpenMedia={openMedia}
+          onHeart={onHeart}
         />
       </div>
 
-      <Composer
-        replyName={reply ? authorOf(reply) : null}
-        replyText={reply ? snippet(reply) : null}
-        editing={!!editing}
-        editText={editing ? editing.body : null}
-        onSend={(text) => {
-          chat.send(text, reply?.id ?? null);
-          setReply(null);
-        }}
-        onSaveEdit={(text) => {
-          if (editing && text.trim() !== (editing.body ?? '').trim()) void chat.edit(editing.id, text);
-          setEditing(null);
-        }}
-        onCancelContext={() => {
-          setReply(null);
-          setEditing(null);
-        }}
-        onSendMedia={sendMedia}
-        notify={chat.notify}
-      />
+      <div className="chat__dock" ref={dock}>
+        <Composer
+          replyName={reply ? authorOf(reply) : null}
+          replyText={reply ? snippet(reply) : null}
+          editing={!!editing}
+          editText={editing ? editing.body : null}
+          onSend={(text, effect) => {
+            chat.send(text, reply?.id ?? null, effect ?? null);
+            setReply(null);
+          }}
+          onSaveEdit={(text) => {
+            if (editing && text.trim() !== (editing.body ?? '').trim()) void chat.edit(editing.id, text);
+            setEditing(null);
+          }}
+          onCancelContext={() => {
+            setReply(null);
+            setEditing(null);
+          }}
+          onSendMedia={sendMedia}
+          onTyping={chat.typing}
+          onOpenStickers={() => setStickers(true)}
+          notify={chat.notify}
+        />
+      </div>
 
       {menu && (
         <MessageMenu
@@ -131,6 +157,19 @@ export default function ChatScreen({ chat, avatarRef, avatarHidden, onOpenProfil
             setMenu(null);
           }}
           onDelete={() => void chat.remove(menu.id)}
+        />
+      )}
+
+      {stickers && (
+        <StickerPanel
+          me={chat.me}
+          notify={chat.notify}
+          onClose={() => setStickers(false)}
+          onPick={(st, url) => {
+            void chat.sendSticker(st.id, reply?.id ?? null, url);
+            setReply(null);
+            setStickers(false);
+          }}
         />
       )}
 

@@ -129,6 +129,13 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M5 20h14" />
     </>
   ),
+  sticker: (
+    <>
+      <path d="M20 12.500V8a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v8a4 4 0 0 0 4 4h4.500z" />
+      <path d="M20 12.500c-4.500 0-7.500 3-7.500 7.500" />
+      <path d="M9 11v.5M15 11v.5" />
+    </>
+  ),
   left: <path d="M15 5l-7 7 7 7" />,
   right: <path d="M9 5l7 7-7 7" />
 };
