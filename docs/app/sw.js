@@ -8,6 +8,20 @@ async function appWindows() {
   return windows.filter((client) => client.url.startsWith(self.registration.scope));
 }
 
+async function closeChatNotifications() {
+  const notifications = await self.registration.getNotifications();
+  for (const notification of notifications) notification.close();
+}
+
+self.addEventListener('message', (event) => {
+  const client = event.source;
+  if (event.data?.type === 'two:chat-visible' &&
+      client?.visibilityState === 'visible' &&
+      client.url.startsWith(self.registration.scope)) {
+    event.waitUntil(closeChatNotifications());
+  }
+});
+
 // Настройки звука и вибрации хранятся в IndexedDB (service worker не видит localStorage)
 function readNotifPrefs() {
   return new Promise((resolve) => {
@@ -49,10 +63,10 @@ self.addEventListener('push', (event) => {
         silent,
         ...(silent ? {} : { vibrate: prefs.vibrate === false ? [] : [120, 60, 120] }),
         body: data.body || '',
-        icon: './icon-192.png',
-        badge: './notification-badge.png',
-        tag: data.tag || undefined,
-        renotify: !!data.tag
+        icon: new URL('icon-192.png', self.registration.scope).href,
+        badge: new URL('notification-badge.png?v=2', self.registration.scope).href,
+        tag: data.tag || 'two-chat',
+        renotify: true
       });
       for (const client of visible) client.postMessage({ type: 'two:push-shown' });
     })()
@@ -61,13 +75,18 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  event.waitUntil(closeChatNotifications());
   event.waitUntil((async () => {
     const windows = await appWindows();
     const client = windows.find((c) => c.visibilityState === 'visible') ?? windows[0];
     if (client) {
-      await client.focus();
-      client.postMessage({ type: 'two:open-chat' });
-      return;
+      try {
+        const focused = await client.focus();
+        focused.postMessage({ type: 'two:open-chat' });
+        return;
+      } catch {
+        // Если окно уже закрыто, открываем чат заново.
+      }
     }
     return self.clients.openWindow(self.registration.scope);
   })());

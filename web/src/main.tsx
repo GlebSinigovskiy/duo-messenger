@@ -20,6 +20,6 @@ createRoot(document.getElementById('root')!).render(
 // Service worker показывает системные push-уведомления.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => { /* не критично для запуска */ });
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => { /* не критично для запуска */ });
   });
 }

@@ -103,7 +103,8 @@ export async function syncPushSubscription(userId: string): Promise<void> {
 export async function dismissChatNotifications(isViewingChat: () => boolean): Promise<void> {
   try {
     const registration = await navigator.serviceWorker.getRegistration(window.location.href);
-    if (!registration) return;
+    if (!registration || !isViewingChat()) return;
+    registration.active?.postMessage({ type: 'two:chat-visible' });
     const notifications = await registration.getNotifications();
     if (isViewingChat()) notifications.forEach((notification) => notification.close());
   } catch {

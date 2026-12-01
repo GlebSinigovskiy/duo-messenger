@@ -66,7 +66,7 @@ export default function Shell({ session }: { session: Session }) {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  const viewingChat = layer === 0 && !!chat.convId && !chat.loading && !chat.loadError;
+  const viewingChat = layer === 0;
 
   useEffect(() => {
     const worker = navigator.serviceWorker;
@@ -81,11 +81,13 @@ export default function Shell({ session }: { session: Session }) {
       if (event.data?.type === 'two:open-chat' && layer > 0) history.go(-layer);
     };
     clear();
+    worker.addEventListener('controllerchange', clear);
     worker.addEventListener('message', onWorkerMessage);
     document.addEventListener('visibilitychange', clear);
     window.addEventListener('focus', clear);
     return () => {
       active = false;
+      worker.removeEventListener('controllerchange', clear);
       worker.removeEventListener('message', onWorkerMessage);
       document.removeEventListener('visibilitychange', clear);
       window.removeEventListener('focus', clear);
