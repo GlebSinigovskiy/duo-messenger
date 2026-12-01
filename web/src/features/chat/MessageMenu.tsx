@@ -3,7 +3,7 @@ import type { Msg } from './types';
 import Icon from '../../ui/Icon';
 import './menu.css';
 
-const EMOJIS = ['❤️', '😂', '😮', '🥺', '🔥', '👍'];
+const EMOJIS = ['❤️', '😂', '😮', '🥺', '🔥', '👍', '👅'];
 
 type Props = {
   msg: Msg;

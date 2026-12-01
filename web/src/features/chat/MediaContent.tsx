@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Msg } from './types';
 import { downloadFile, fmtDur, fmtSize, useSignedUrl } from '../../lib/media';
-import { claimPlayback } from './playback';
+import { claimPlayback, releasePlayback } from './playback';
 import { getSticker } from '../stickers/data';
 import StickerArt from '../stickers/StickerArt';
 import Icon from '../../ui/Icon';
@@ -182,6 +182,13 @@ function CircleMedia({ msg, meta }: Props) {
 
   useEffect(() => {
     const element = video.current;
+    return () => {
+      if (element) releasePlayback(element);
+    };
+  }, []);
+
+  useEffect(() => {
+    const element = video.current;
     const ring = progressRing.current;
     if (!opened || !element || !ring || total <= 0) return;
 
@@ -248,6 +255,19 @@ function CircleMedia({ msg, meta }: Props) {
     setDuration(Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0);
   };
 
+  const resetCircle = (element: HTMLVideoElement) => {
+    element.pause();
+    element.muted = true;
+    element.currentTime = 0;
+    setOpened(false);
+    setPlaying(false);
+    setOutside(false);
+    setWaiting(false);
+    setPosition(0);
+    setDragX(null);
+    gesture.current = null;
+  };
+
   const toggle = async () => {
     const v = video.current;
     if (!v || !src) return;
@@ -257,7 +277,7 @@ function CircleMedia({ msg, meta }: Props) {
         setFailed(false);
         v.load();
       }
-      claimPlayback(v);
+      claimPlayback(v, () => resetCircle(v));
       v.muted = false;
       try {
         await v.play();
@@ -283,8 +303,8 @@ function CircleMedia({ msg, meta }: Props) {
             top: dockY === null ? undefined : `clamp(var(--hdr-h), ${dockY}px, calc(var(--app-h) - var(--dock-h) - clamp(92px, 28vw, 128px)))`
           } : undefined}
           onPointerDown={(e) => {
-            e.stopPropagation();
             moved.current = false;
+            if (floating || (e.target instanceof Element && e.target.closest('.mcircle__seek'))) e.stopPropagation();
             if (!floating || !e.isPrimary) return;
             const rect = e.currentTarget.getBoundingClientRect();
             gesture.current = { x: e.clientX, y: e.clientY, left: rect.left, top: rect.top };
@@ -320,7 +340,10 @@ function CircleMedia({ msg, meta }: Props) {
               onWaiting={(e) => setWaiting(!e.currentTarget.paused)}
               onCanPlay={() => setWaiting(false)}
               onPause={() => { setPlaying(false); setOutside(false); setWaiting(false); }}
-              onEnded={(e) => { setOpened(false); setPlaying(false); setPosition(0); e.currentTarget.currentTime = 0; }}
+              onEnded={(e) => {
+                releasePlayback(e.currentTarget);
+                resetCircle(e.currentTarget);
+              }}
               onError={() => { setPlaying(false); setWaiting(false); setFailed(true); }}
             />
           </button>

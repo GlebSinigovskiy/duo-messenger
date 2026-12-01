@@ -95,6 +95,7 @@
 /* реакции «свисают» с нижнего края пузыря */
 .msg--reacted { margin-bottom: 12px; }
 .bub__reacts { display: flex; gap: 4px; margin-top: -9px; padding: 0 10px; position: relative; z-index: 1; }
+.msg--t-circle .bub__reacts { margin-top: 4px; }
 .chip {
   display: inline-flex;
   align-items: center;

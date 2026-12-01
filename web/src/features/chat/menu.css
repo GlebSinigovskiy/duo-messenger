@@ -20,8 +20,9 @@
 }
 .menu__emojis { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 12px; }
 .menu__emojis button {
-  width: 48px;
-  height: 48px;
+  width: min(48px, 100%);
+  aspect-ratio: 1;
+  min-width: 0;
   display: grid;
   place-items: center;
   border-radius: 50%;
