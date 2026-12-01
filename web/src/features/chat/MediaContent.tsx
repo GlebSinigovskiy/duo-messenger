@@ -158,18 +158,48 @@ function VoiceMedia({ msg, meta }: Props) {
   );
 }
 
-function CircleMedia({ msg, meta }: Props) {
+function CircleMedia({ msg, mine, meta }: Props) {
   const thumb = useThumb(msg);
   const remote = useSignedUrl('chat-media', msg.local?.url ? null : msg.media_path);
   const src = msg.local?.url ?? remote;
   const video = useRef<HTMLVideoElement>(null);
+  const slot = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
+  const [outside, setOutside] = useState(false);
   const [duration, setDuration] = useState(0);
   const [position, setPosition] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [failed, setFailed] = useState(false);
   const total = duration || msg.media_meta.duration || 0;
   const progress = total > 0 ? Math.min(1, position / total) : 0;
+  const floating = playing && outside;
+
+  useEffect(() => {
+    const anchor = slot.current;
+    const list = anchor?.closest('.list');
+    const chat = list?.closest('.chat');
+    if (!playing || !anchor || !list || !chat) return;
+
+    const header = chat.querySelector('.chat__top');
+    const dock = chat.querySelector('.chat__dock');
+    const visibleFraction = 0.35;
+    let observer: IntersectionObserver | undefined;
+    const observe = () => {
+      observer?.disconnect();
+      const top = header?.getBoundingClientRect().height ?? 0;
+      const bottom = dock?.getBoundingClientRect().height ?? 0;
+      observer = new IntersectionObserver(([entry]) => {
+        setOutside(entry.intersectionRatio < visibleFraction);
+      }, { root: list, rootMargin: `-${top}px 0px -${bottom}px 0px`, threshold: visibleFraction });
+      observer.observe(anchor);
+    };
+    const resize = new ResizeObserver(observe);
+    if (header) resize.observe(header);
+    if (dock) resize.observe(dock);
+    observe();
+    return () => { observer?.disconnect(); resize.disconnect(); };
+  }, [playing]);
+
   const updateDuration = (v: HTMLVideoElement) => {
     setDuration(Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0);
   };
@@ -200,65 +230,70 @@ function CircleMedia({ msg, meta }: Props) {
   };
 
   return (
-    <div className="mcircle" onPointerDown={(e) => e.stopPropagation()}>
-      <button className="mcircle__toggle" onClick={toggle} aria-label={playing ? 'Пауза видеосообщения' : 'Воспроизвести видеосообщение'} disabled={!src}>
-        <video
-          ref={video}
-          src={src ?? undefined}
-          poster={thumb ?? undefined}
-          playsInline
-          preload="metadata"
-          onLoadedMetadata={(e) => updateDuration(e.currentTarget)}
-          onDurationChange={(e) => updateDuration(e.currentTarget)}
-          onTimeUpdate={(e) => setPosition(e.currentTarget.currentTime)}
-          onPlay={() => setPlaying(true)}
-          onPlaying={() => setWaiting(false)}
-          onWaiting={(e) => setWaiting(!e.currentTarget.paused)}
-          onCanPlay={() => setWaiting(false)}
-          onPause={() => { setPlaying(false); setWaiting(false); }}
-          onEnded={(e) => { setPlaying(false); setPosition(0); e.currentTarget.currentTime = 0; }}
-          onError={() => { setPlaying(false); setWaiting(false); setFailed(true); }}
-        />
-        {!playing && <span className="mplay"><Icon name="play" size={26} /></span>}
-      </button>
-      {src && total > 0 && (
-        <svg className="mcircle__ring" viewBox="0 0 100 100">
-          <circle className="mcircle__track" cx="50" cy="50" r="46" aria-hidden="true" />
-          <circle className="mcircle__progress" cx="50" cy="50" r="46" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress} aria-hidden="true" />
-          <circle
-            className="mcircle__seek"
-            cx="50" cy="50" r="46"
-            tabIndex={0}
-            role="slider"
-            aria-label="Перемотка видеосообщения"
-            aria-valuemin={0}
-            aria-valuemax={total}
-            aria-valuenow={Math.min(position, total)}
-            aria-valuetext={fmtDur(position) + ' из ' + fmtDur(total)}
-            onClick={(event) => {
-              const bounds = event.currentTarget.ownerSVGElement?.getBoundingClientRect();
-              if (!bounds) return;
-              const x = event.clientX - bounds.left - bounds.width / 2;
-              const y = event.clientY - bounds.top - bounds.height / 2;
-              const turn = Math.atan2(x, -y) / (2 * Math.PI);
-              seek(((turn + 1) % 1) * total);
-            }}
-            onKeyDown={(event) => {
-              const now = video.current?.currentTime ?? position;
-              if (event.key === 'Home') seek(0);
-              else if (event.key === 'End') seek(total);
-              else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') seek(now + 5);
-              else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') seek(now - 5);
-              else return;
-              event.preventDefault();
-            }}
-          />
-        </svg>
-      )}
-      {total > 0 && <span className="mdur">{playing || position > 0 ? fmtDur(position) + ' / ' : ''}{fmtDur(total)}</span>}
-      {failed && <span className="mcircle__error">Видео не загрузилось</span>}
-      <Sending on={waiting || msg.status === 'sending'} />
-      <span className="mpill">{meta}</span>
+    <div className="mround">
+      <div className="mcircle__slot" ref={slot}>
+        {floating && thumb && <img src={thumb} alt="" draggable={false} />}
+        <div className={floating ? 'mcircle floating' : 'mcircle'} onPointerDown={(e) => e.stopPropagation()}>
+          <button className="mcircle__toggle" onClick={toggle} aria-label={playing ? 'Пауза видеосообщения' : 'Воспроизвести видеосообщение'} disabled={!src}>
+            <video
+              ref={video}
+              src={src ?? undefined}
+              poster={thumb ?? undefined}
+              playsInline
+              preload="metadata"
+              onLoadedMetadata={(e) => updateDuration(e.currentTarget)}
+              onDurationChange={(e) => updateDuration(e.currentTarget)}
+              onTimeUpdate={(e) => setPosition(e.currentTarget.currentTime)}
+              onPlay={() => setPlaying(true)}
+              onPlaying={() => setWaiting(false)}
+              onWaiting={(e) => setWaiting(!e.currentTarget.paused)}
+              onCanPlay={() => setWaiting(false)}
+              onPause={() => { setPlaying(false); setOutside(false); setWaiting(false); }}
+              onEnded={(e) => { setPlaying(false); setPosition(0); e.currentTarget.currentTime = 0; }}
+              onError={() => { setPlaying(false); setWaiting(false); setFailed(true); }}
+            />
+          </button>
+          {playing && total > 0 && (
+            <svg className="mcircle__ring" viewBox="0 0 100 100">
+              <circle className="mcircle__progress" cx="50" cy="50" r="46" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress} aria-hidden="true" />
+              <circle
+                className="mcircle__seek"
+                cx="50" cy="50" r="46"
+                tabIndex={0}
+                role="slider"
+                aria-label="Перемотка видеосообщения"
+                aria-valuemin={0}
+                aria-valuemax={total}
+                aria-valuenow={Math.min(position, total)}
+                aria-valuetext={fmtDur(position) + ' из ' + fmtDur(total)}
+                onClick={(event) => {
+                  const bounds = event.currentTarget.ownerSVGElement?.getBoundingClientRect();
+                  if (!bounds) return;
+                  const x = event.clientX - bounds.left - bounds.width / 2;
+                  const y = event.clientY - bounds.top - bounds.height / 2;
+                  const turn = Math.atan2(x, -y) / (2 * Math.PI);
+                  seek(((turn + 1) % 1) * total);
+                }}
+                onKeyDown={(event) => {
+                  const now = video.current?.currentTime ?? position;
+                  if (event.key === 'Home') seek(0);
+                  else if (event.key === 'End') seek(total);
+                  else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') seek(now + 5);
+                  else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') seek(now - 5);
+                  else return;
+                  event.preventDefault();
+                }}
+              />
+            </svg>
+          )}
+          {failed && <span className="mcircle__error">Видео не загрузилось</span>}
+          <Sending on={waiting || msg.status === 'sending'} />
+        </div>
+      </div>
+      <div className="mround__info">
+        {total > 0 && <span className="mround__duration">{fmtDur(total)}</span>}
+        <span className={mine ? 'mround__meta own' : 'mround__meta'}>{meta}</span>
+      </div>
     </div>
   );
 }
