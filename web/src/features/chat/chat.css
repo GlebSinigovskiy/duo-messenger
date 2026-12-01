@@ -121,21 +121,6 @@
 
 /* Нижняя панель лежит поверх списка, сообщения проходят под ней */
 .chat__dock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; isolation: isolate; }
-.chat__dock::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  top: -38px;
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--c-bg) 66%, transparent) 60%);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 38px);
-  mask-image: linear-gradient(to bottom, transparent, #000 38px);
-}
 
 .list__more {
   align-self: center;
